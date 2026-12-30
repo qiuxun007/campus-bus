@@ -34,14 +34,10 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 1500,
       target: 'esnext',
-      // Windows 下 esbuild 压缩 >1MB 文件会因临时文件被占用失败，故关闭压缩
-      minify: false,
-      rollupOptions: {
-        output: {
-          // 管理端页面体量不大，打成单文件：避免按路由懒加载分块时，
-          // 弱网/内网穿透下分块请求失败导致点击登录后路由跳转静默中止
-          inlineDynamicImports: true,
-        },
+      // 使用 terser 压缩（esbuild 在 Windows 下处理大文件时会因临时文件被占用失败）
+      minify: 'terser',
+      terserOptions: {
+        compress: { drop_console: false, drop_debugger: true },
       },
     },
   };
