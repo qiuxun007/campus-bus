@@ -189,7 +189,8 @@ async function openTunnel() {
 
 async function main() {
   if (!skipBuild) {
-    run('npm', ['run', 'build'], adminDir);
+    // 管理端必须用 /admin/ 作为资源根路径，否则后端托管在 /admin/ 下会白屏
+    run('npm', ['run', 'build:embedded'], adminDir);
     run('npm', ['run', 'build'], backendDir);
   }
 
