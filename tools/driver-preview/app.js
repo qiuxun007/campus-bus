@@ -4,7 +4,8 @@
  */
 (function () {
   const $ = (s) => document.querySelector(s);
-  const API = '/api';
+  // 部署到 GitHub Pages 时页面与后端不同源，由 config.js 注入后端地址（如 https://xxx/api）；本地默认同源 /api
+  const API = (window.CB_API_BASE || '/api').replace(/\/+$/, '');
   const store = {
     get token() { return localStorage.getItem('dp_token') || ''; },
     get user() { try { return JSON.parse(localStorage.getItem('dp_user') || 'null'); } catch (e) { return null; } },

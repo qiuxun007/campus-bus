@@ -25,15 +25,26 @@ jobs:
           cache: npm
           cache-dependency-path: admin-web/package-lock.json
       - name: 构建后台管理端
+        env:
+          # GitHub Pages 项目站点根路径为 /<仓库名>/，仓库改名时同步修改
+          VITE_BASE: /campus-bus/
+          # 可选：在仓库 Settings → Variables 配置 VITE_API_BASE 指向线上后端（如 https://xxx/api）
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
         run: |
           cd admin-web
           npm ci
           npm run build
       - name: 整理静态站点
+        env:
+          API_BASE: ${{ vars.VITE_API_BASE }}
         run: |
           mkdir -p site
           cp -r admin-web/dist/. site/
           cp -r tools/driver-preview site/driver-preview
+          # 若配置了线上后端地址，写入司机端 H5 演示页的 API 配置
+          if [ -n "$API_BASE" ]; then
+            printf 'window.CB_API_BASE = "%s";\n' "$API_BASE" > site/driver-preview/config.js
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

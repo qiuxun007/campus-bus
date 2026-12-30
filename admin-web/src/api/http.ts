@@ -2,7 +2,8 @@ import axios, { AxiosError } from 'axios';
 
 /** 统一 API 客户端：自动携带 JWT，统一解包 { code, message, data } 结构 */
 export const http = axios.create({
-  baseURL: '/api',
+  // 本地开发走同源 /api（vite 代理）；GitHub Pages 等跨域部署时由构建变量 VITE_API_BASE 指定线上后端地址
+  baseURL: import.meta.env.VITE_API_BASE || '/api',
   timeout: 40000,
 });
 
