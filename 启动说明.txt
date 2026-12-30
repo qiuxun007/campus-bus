@@ -1,0 +1,86 @@
+校车接送任务管理系统 —— 启动与演示说明
+==========================================
+
+一、目录结构
+  backend/            后端（Node.js 22 + TypeScript + Express + node:sqlite）
+  admin-web/          后台管理端（Vue 3 + Vite + TailwindCSS + Pinia + Leaflet + ECharts）
+  driver-app/         司机移动端（uni-app x：.uvue 页面 + .uts 脚本，HBuilderX 工程）
+  tools/driver-preview/  司机端 H5 备用演示页（由后端静态托管；扫码为模拟、上报为手动按钮，不等同于正式司机端）
+  tools/report/       实验报告内容与生成脚本（build_report.py 等）
+  tools/              screenshots/figures 生成脚本（diagrams.mjs、shot-*.mjs）
+  docs/               实验报告 PDF、截图 screenshots/、设计插图 figures/
+  校车接送任务管理系统-实验报告.docx   实验报告（自动目录，共 124 页）
+
+二、启动步骤（首次需 npm install）
+  1. 后端：
+       cd backend
+       npm install              （首次）
+       npm run seed             （初始化演示数据，可重复执行以重置）
+       npm run build            （TypeScript 编译到 dist）
+       npm start                （http://localhost:3000）
+     健康检查：http://localhost:3000/api/health
+  2. 后台管理端：
+       cd admin-web
+       npm install              （首次）
+       npm run build
+       npm run preview          （http://localhost:4173，已代理 /api 到 3000）
+  3. 司机端（正式演示方式）：
+       driver-app/ 是正式 uni-app x 工程，用 HBuilderX 连接 MuMu 模拟器运行（见第六节）。
+       正式端后端默认地址为 http://10.39.156.29:3000/api（本机当前 WLAN 地址）。
+  4. 司机端 H5 备用页（仅在没有模拟器/真机时使用）：
+       浏览器访问 http://localhost:3000/driver-preview，建议 390×844 视口。
+       该页面的“扫码”是内置测试数据模拟、“上报当前位置”是手动按钮，不能替代正式 App 验收。
+
+三、演示账号
+  后台管理员：admin / admin123
+  在岗司机：  13800001001~1004（工号 D2026001~D2026004）/ 123456
+  请假司机：  13800001005（D2026005）/ 123456（登录会被拒绝，用于权限演示）
+
+四、可视化演示路径
+  1. 后台登录 -> 运行总览（KPI、近 7 日趋势、状态分布、执行中任务、司机排行）。
+  2. 接送任务：状态筛选/搜索；点击“新建任务”创建（校车、司机可空、路线、起止时间），
+     同一车辆或司机时段冲突会提示冲突任务编号。
+  3. 校车管理：查看二维码（内容格式 BUS|车牌号|密钥）；司机管理：切换在岗/请假、重置密码；
+     路线管理：选中路线地图聚焦，编辑时点击地图追加途经点、设置阈值与颜色。
+  4. 司机端：登录 -> 我的任务 -> 扫码认定（MuMu 无摄像头时在页面下方“手动认定”输入
+     BUS|鄂A·H2101|HUST01）-> 开始执行 -> 路线跟踪（每 8 秒自动上报定位；偏移达到阈值后
+     连续两个偏离点触发告警，告警横幅出现期间仍继续上报）-> 结束任务（手写签名提交）
+     -> 后台任务跟踪页查看轨迹、偏离点与签名，告警中心处理告警。
+  5. 智能问答（后台）/ AI 助手（司机端）：如“今天有多少个接送任务？”“查询张伟今天的任务”
+     “我的下一个任务是什么？”“我完成了几趟任务？”。后台可展开查看 Agent 工具参数与摘要；
+     司机端的统计只返回本人任务。未配置 backend/.env 的 LLM_API_KEY 时自动降级为本地规则。
+
+五、说明
+  - 演示数据按东八区“今天”相对生成（过去 6 天历史 + 今日 7 个不同状态任务 + 明日任务）。
+    若演示日期变化或数据被改动，执行一次 cd backend && npm run seed 即可重置。
+  - 大模型配置：backend/.env 中 LLM_BASE_URL（默认 https://api.deepseek.com）、
+    LLM_API_KEY（留空则走本地规则）、LLM_MODEL（默认 deepseek-chat）。
+  - tools/report/pagemap.json 与 stats.json 为 WPS/Word 更新目录域后采集的章节页码与页数统计。
+
+六、司机端 uni-app x 工程在 HBuilderX 中运行（MuMu 模拟器 / 真机）
+  1. 本机环境：HBuilderX 5.38+（D:\HBuilder\HBuilderX），MuMu 模拟器（D:\mumu\MuMuPlayer）。
+     HBuilderX 不自带模拟器；请先把 MuMu 启动到桌面。MuMu 的 ADB 端口在“多开器/设备信息”里查看，
+     本机当前为 16384。旧版 MuMu 的 7555 端口不适用于本机当前版本。
+  2. HBuilderX -> 文件 -> 导入 -> 导入项目，选择 driver-app 文件夹。
+  3. 保证后端已启动（cd backend && npm run build && npm start，监听 3000 端口），
+     健康检查 http://localhost:3000/api/health。
+  4. 连接 MuMu（HBuilderX 使用内置 ADB）：
+       & "D:\HBuilder\HBuilderX\plugins\launcher-tools\tools\adbs\adb.exe" connect 127.0.0.1:16384
+       & "D:\HBuilder\HBuilderX\plugins\launcher-tools\tools\adbs\adb.exe" devices
+     确认输出中有 127.0.0.1:16384  device。
+     如 HBuilderX 的“Android模拟器端口”仍为 7555，请改为 16384；否则会报 device not found。
+  5. 运行 -> 运行到手机或模拟器 -> 运行到 Android App 基座 -> 选择 127.0.0.1:16384 对应设备；
+     首次会安装真机运行插件与标准基座，编译完成后 MuMu 内自动打开 App。
+  6. 后端地址（utils/config.uts）：
+       - 当前默认 App 端为 http://10.39.156.29:3000/api（本机当前 WLAN 地址）；
+       - MuMu 是桥接/局域网网络，10.0.2.2 只适用于 Google 官方 AVD，不要填；
+       - 如果 10.39.156.29 访问不到，可在电脑执行
+         adb reverse tcp:3000 tcp:3000，然后在司机端登录页把服务器地址改为 http://127.0.0.1:3000；
+       - IP 变化无需改代码：登录页底部点击“服务器地址”，输入新地址保存即可，留空恢复默认。
+  7. 扫码：MuMu 没有摄像头，扫码按钮可能无法取得画面；扫码页下方有“手动认定”输入区，
+     粘贴完整内容（必须三段）BUS|鄂A·H2101|HUST01 即可。只写 BUS|车牌号 会被后端拒绝。
+  8. 定位：MuMu 的虚拟位置需要先设置到路线附近，地图才可见轨迹；跟踪页每 8 秒自动采集并上报，
+     也可点击“上报当前位置”立即补报一次。告警横幅出现后仍会自动继续上报。
+  9. 真机连接时：手机与电脑在同一 Wi-Fi，Windows 防火墙放行 3000 端口入站；或使用 adb reverse。
+  10. 调试阶段标准基座允许 HTTP 明文；正式安装包建议后端上 HTTPS。
+  11. 演示账号：13800001001~1004，密码见“三、演示账号”；13800001005 为请假状态不可登录。

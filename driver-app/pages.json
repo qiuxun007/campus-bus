@@ -1,0 +1,80 @@
+{
+  "pages": [
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "司机登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/tasks/tasks",
+      "style": {
+        "navigationBarTitleText": "我的接送任务",
+        "navigationBarBackgroundColor": "#2563eb",
+        "navigationBarTextStyle": "white",
+        "enablePullDownRefresh": true,
+        "app-plus": {
+          "titleNView": {
+            "type": "default"
+          }
+        }
+      }
+    },
+    {
+      "path": "pages/scan/scan",
+      "style": {
+        "navigationBarTitleText": "扫码认定",
+        "navigationBarBackgroundColor": "#0b1220",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/track/track",
+      "style": {
+        "navigationBarTitleText": "路线跟踪",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/sign/sign",
+      "style": {
+        "navigationBarTitleText": "手写签名",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/ai/ai",
+      "style": {
+        "navigationBarTitleText": "AI 智能助手",
+        "navigationBarBackgroundColor": "#4338ca",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/profile/profile",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationBarBackgroundColor": "#1d4ed8",
+        "navigationBarTextStyle": "white"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "校车司机端",
+    "navigationBarBackgroundColor": "#2563eb",
+    "backgroundColor": "#f4f6fb"
+  },
+  "condition": {
+    "current": 0,
+    "list": [
+      {
+        "name": "登录",
+        "path": "pages/login/login"
+      }
+    ]
+  }
+}

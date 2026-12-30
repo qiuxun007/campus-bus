@@ -1,0 +1,184 @@
+<template>
+  <view class="page">
+    <view class="header">
+      <view class="avatar"><text class="avatar-text">{{ avatarText }}</text></view>
+      <view class="header-info">
+        <text class="name">{{ user != null ? user!.name : '司机' }}</text>
+        <text class="role">校车司机 · 工号 {{ user != null ? user!.employeeNo : '—' }}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row">
+        <text class="row-label">登录账号</text>
+        <text class="row-value">{{ user != null ? user!.username : '—' }}</text>
+      </view>
+      <view class="row">
+        <text class="row-label">身份认证</text>
+        <text class="row-value">校车司机（JWT 令牌鉴权）</text>
+      </view>
+      <view class="row">
+        <text class="row-label">今日任务</text>
+        <text class="row-value">{{ stats.todayTotal }} 个</text>
+      </view>
+      <view class="row">
+        <text class="row-label">累计完成任务</text>
+        <text class="row-value">{{ stats.completed }} 趟</text>
+      </view>
+      <view class="row">
+        <text class="row-label">客户端版本</text>
+        <text class="row-value">v1.0.0（uni-app x）</text>
+      </view>
+    </view>
+
+    <view class="card tips">
+      <text class="tips-title">使用说明</text>
+      <text class="tips-text">1. 出车前请在任务列表中确认当日任务，并扫描校车二维码完成认定；</text>
+      <text class="tips-text">2. 执行任务期间请保持定位开启，驶离规划路线超过阈值将触发偏离告警；</text>
+      <text class="tips-text">3. 任务结束后必须手写签名，签名将作为完成凭证保存至后台。</text>
+    </view>
+
+    <view class="logout" @click="doLogout">
+      <text class="logout-text">退出登录</text>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { ref } from 'vue'
+import type { DriverStats, UserInfo } from '../../types/index.uts'
+import { getUser } from '../../utils/auth.uts'
+import { fetchMyTasks, logout } from '../../utils/request.uts'
+import { onShow } from '@dcloudio/uni-app'
+
+const user = ref<UserInfo | null>(null)
+const avatarText = ref<string>('司')
+const stats = ref<DriverStats>({ todayTotal: 0, todo: 0, running: 0, completed: 0 })
+
+async function loadStats() {
+  try {
+    const res = await fetchMyTasks()
+    stats.value = res.stats
+  } catch (e) {
+    // 统计加载失败不影响页面展示
+  }
+}
+
+onShow(() => {
+  const u = getUser()
+  if (u == null) {
+    uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
+  user.value = u
+  avatarText.value = u.name.substring(0, 1)
+  loadStats()
+})
+
+function doLogout() {
+  uni.showModal({
+    title: '退出登录',
+    content: '确定要退出当前司机账号吗？',
+    success: (res: ShowModalSuccess) => {
+      if (res.confirm) logout()
+    }
+  })
+}
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #f4f6fb;
+  padding-bottom: 30px;
+}
+.header {
+  background-color: #1d4ed8;
+  background-image: linear-gradient(to bottom right, #1d4ed8, #3b82f6);
+  padding: 24px 20px 30px 20px;
+  flex-direction: row;
+  align-items: center;
+  border-bottom-left-radius: 26px;
+  border-bottom-right-radius: 26px;
+}
+.avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  background-color: rgba(255, 255, 255, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  align-items: center;
+  justify-content: center;
+  margin-right: 14px;
+}
+.avatar-text {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 600;
+}
+.header-info {
+  flex-direction: column;
+}
+.name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.role {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #dbeafe;
+}
+.card {
+  margin: 16px 14px 0 14px;
+  background-color: #ffffff;
+  border-radius: 18px;
+  padding: 4px 16px;
+  border: 1px solid #eef2f7;
+}
+.row {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 13px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.row-label {
+  font-size: 13px;
+  color: #64748b;
+}
+.row-value {
+  font-size: 13px;
+  color: #0f172a;
+  font-weight: 600;
+}
+.tips {
+  padding: 14px 16px;
+  flex-direction: column;
+}
+.tips-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+.tips-text {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 20px;
+}
+.logout {
+  margin: 24px 14px 0 14px;
+  height: 46px;
+  border-radius: 12px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  align-items: center;
+  justify-content: center;
+}
+.logout-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #dc2626;
+}
+</style>

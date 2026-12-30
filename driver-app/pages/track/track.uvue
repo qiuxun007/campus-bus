@@ -1,0 +1,532 @@
+<template>
+  <view class="page">
+    <!-- 地图：规划路线 + 行驶轨迹 + 车辆定位 + 告警标记 -->
+    <map
+      class="map"
+      :latitude="centerLat"
+      :longitude="centerLng"
+      :scale="scale"
+      :markers="markers"
+      :polyline="polylines"
+      show-location="true"
+      @markertap="onMarkerTap"
+    ></map>
+
+    <!-- 任务信息卡片 -->
+    <view class="top-card">
+      <text class="title">{{ task != null ? task!.title : '路线跟踪' }}</text>
+      <text class="meta">{{ metaText }}</text>
+      <view class="status-row">
+        <view class="status-dot" :class="deviation ? 'dot-warn' : 'dot-ok'"></view>
+        <text class="status-text" :class="deviation ? 'text-warn' : 'text-ok'">{{ deviation ? '路线偏离报警' : '路线正常' }}</text>
+        <text class="distance">距路线 {{ distanceText }}</text>
+      </view>
+    </view>
+
+    <!-- 偏离告警横幅 -->
+    <view v-if="alarmVisible" class="alarm">
+      <view class="alarm-icon"><text class="alarm-icon-text">!</text></view>
+      <view class="alarm-body">
+        <text class="alarm-title">路线偏离告警</text>
+        <text class="alarm-text">{{ alarmText }}</text>
+      </view>
+    </view>
+
+    <!-- 底部操作面板 -->
+    <view class="bottom-sheet">
+      <view class="metrics">
+        <view class="metric">
+          <text class="metric-label">已上报定位</text>
+          <text class="metric-value">{{ trackPoints.length }}</text>
+        </view>
+        <view class="metric">
+          <text class="metric-label">最高偏离</text>
+          <text class="metric-value">{{ maxDistance }} 米</text>
+        </view>
+        <view class="metric">
+          <text class="metric-label">任务耗时</text>
+          <text class="metric-value">{{ elapsed }}</text>
+        </view>
+      </view>
+      <view class="actions">
+        <view class="btn btn-ghost" @click="manualReport">
+          <text class="btn-text-dark">{{ reporting ? '上报中…' : '上报当前位置' }}</text>
+        </view>
+        <view class="btn btn-primary" @click="goSign">
+          <text class="btn-text">结束任务并签名</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import type { AlarmItem, TaskDetail, TrackPoint } from '../../types/index.uts'
+import { distanceToPolyline, fmtTime } from '../../utils/geo.uts'
+import type { Point } from '../../utils/geo.uts'
+import { fetchTaskDetail, reportPoints } from '../../utils/request.uts'
+
+const taskId = ref<number>(0)
+const task = ref<TaskDetail | null>(null)
+const centerLat = ref<number>(30.511)
+const centerLng = ref<number>(114.4215)
+const scale = ref<number>(15)
+
+const polylines = ref<any[]>([])
+const markers = ref<any[]>([])
+const trackPoints = ref<Point[]>([])
+
+const distance = ref<number>(0)
+const maxDistance = ref<number>(0)
+const deviation = ref<boolean>(false)
+const alarmVisible = ref<boolean>(false)
+const alarmText = ref<string>('')
+const elapsed = ref<string>('00:00')
+const reporting = ref<boolean>(false)
+
+const metaText = computed((): string => {
+  if (task.value == null) return ''
+  const t = task.value!
+  return t.plate_no + ' · ' + t.route_name + ' · ' + t.task_no
+})
+
+const distanceText = computed((): string => {
+  return Math.round(distance.value).toString() + ' 米'
+})
+
+let waypoints: Point[] = []
+let startedAt: number = Date.now()
+let timer: number = 0
+let elapsedTimer: number = 0
+let autoLocate: boolean = true
+
+/** 组装地图的路线折线、轨迹折线与标记点 */
+function renderMap(detail: TaskDetail) {
+  // 1) 规划路线（蓝色底）
+  const routePoints: any[] = []
+  waypoints.forEach((p: Point) => {
+    routePoints.push({ latitude: p.lat, longitude: p.lng })
+  })
+  const lines: any[] = []
+  lines.push({
+    points: routePoints,
+    color: detail.route_color,
+    width: 6,
+    arrowLine: false
+  })
+
+  // 2) 实际行驶轨迹（橙色）
+  if (trackPoints.value.length > 1) {
+    const trackLinePoints: any[] = []
+    trackPoints.value.forEach((p: Point) => {
+      trackLinePoints.push({ latitude: p.lat, longitude: p.lng })
+    })
+    lines.push({
+      points: trackLinePoints,
+      color: '#f59e0b',
+      width: 5,
+      arrowLine: false
+    })
+  }
+  polylines.value = lines
+
+  // 3) 标记点：车辆最后位置 + 告警位置
+  const ms: any[] = []
+  if (trackPoints.value.length > 0) {
+    const last = trackPoints.value[trackPoints.value.length - 1]
+    ms.push({
+      id: 1,
+      latitude: last.lat,
+      longitude: last.lng,
+      iconPath: '/static/marker-bus.png',
+      width: 32,
+      height: 32,
+      title: '当前校车位置',
+      callout: { content: '校车 ' + detail.plate_no, display: 'ALWAYS', fontSize: 11, borderRadius: 8, padding: 5 }
+    })
+  } else if (waypoints.length > 0) {
+    ms.push({
+      id: 1,
+      latitude: waypoints[0].lat,
+      longitude: waypoints[0].lng,
+      iconPath: '/static/marker-bus.png',
+      width: 32,
+      height: 32,
+      title: '路线起点'
+    })
+  }
+  detail.alarms.forEach((a: AlarmItem, i: number) => {
+    ms.push({
+      id: 100 + i,
+      latitude: a.lat,
+      longitude: a.lng,
+      iconPath: '/static/marker-alarm.png',
+      width: 26,
+      height: 26,
+      title: a.message
+    })
+  })
+  markers.value = ms
+}
+
+/** 上报单个轨迹点，并处理服务端返回的路线偏离判定结果 */
+async function sendPoint(lng: number, lat: number, speed: number) {
+  if (task.value == null) return
+  reporting.value = true
+  try {
+    // 本地先行计算距路线距离，用于界面即时显示（最终以服务端判定为准）
+    const localDist = distanceToPolyline({ lng: lng, lat: lat } as Point, waypoints)
+    const res = await reportPoints(taskId.value, [
+      {
+        lng: lng,
+        lat: lat,
+        speed: speed,
+        accuracy: 10,
+        recordedAt: new Date().toISOString()
+      }
+    ])
+    reporting.value = false
+
+    trackPoints.value.push({ lng: lng, lat: lat } as Point)
+    distance.value = res.distance
+    if (res.distance > maxDistance.value) maxDistance.value = Math.round(res.distance)
+    deviation.value = res.deviation
+    centerLat.value = lat
+    centerLng.value = lng
+
+    if (res.deviation) {
+      alarmVisible.value = true
+      alarmText.value = res.alarm != null
+        ? res.alarm!.message + '，请立即驶回规划路线！'
+        : ('当前车辆距规划路线约 ' + Math.round(res.distance) + ' 米，已超过阈值 ' + task.value!.deviation_threshold + ' 米，请立即驶回！')
+      if (res.alarm != null) {
+        uni.showModal({
+          title: '⚠ 路线偏离报警',
+          content: res.alarm!.message + '，系统已记录告警并通知后台管理员。',
+          showCancel: false,
+          confirmText: '我知道了'
+        })
+      }
+    } else {
+      alarmVisible.value = false
+    }
+
+    if (task.value != null) renderMap(task.value!)
+    console.log('[track] 上报结果：本地=' + Math.round(localDist) + 'm 服务端=' + res.distance + 'm 偏离=' + res.deviation)
+  } catch (e) {
+    reporting.value = false
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  }
+}
+
+/** 自动定位上报：调用 uni.getLocation 获取 GCJ-02 坐标 */
+function autoReport() {
+  uni.getLocation({
+    type: 'gcj02',
+    isHighAccuracy: true,
+    geocode: false,
+    success: (loc: GetLocationSuccess) => {
+      sendPoint(loc.longitude, loc.latitude, loc.speed)
+    },
+    fail: (err: GetLocationFail) => {
+      console.log('[track] 定位失败：' + err.errMsg)
+    }
+  })
+}
+
+function manualReport() {
+  if (reporting.value) return
+  uni.getLocation({
+    type: 'gcj02',
+    isHighAccuracy: true,
+    geocode: false,
+    success: (loc: GetLocationSuccess) => {
+      sendPoint(loc.longitude, loc.latitude, loc.speed)
+    },
+    fail: (err: GetLocationFail) => {
+      uni.showToast({ title: '定位失败：' + err.errMsg, icon: 'none' })
+    }
+  })
+}
+
+function startTimers() {
+  // 定时自动定位并上报（每 8 秒一次）
+  if (timer > 0) clearInterval(timer)
+  timer = setInterval(() => {
+    // 告警横幅显示期间仍要继续上报，否则车辆驶回路线后无法自动恢复；
+    // 只在页面隐藏时不采集定位。
+    if (autoLocate && !reporting.value) {
+      autoReport()
+    }
+  }, 8000)
+
+  // 任务耗时计时
+  const tick = () => {
+    const diff: number = Math.max(0, Date.now() - startedAt)
+    const m: number = Math.floor(diff / 60000)
+    const s: number = Math.floor((diff % 60000) / 1000)
+    elapsed.value = (m < 10 ? '0' + m.toString() : m.toString()) + ':' + (s < 10 ? '0' + s.toString() : s.toString())
+  }
+  tick()
+  if (elapsedTimer > 0) clearInterval(elapsedTimer)
+  elapsedTimer = setInterval(tick, 1000)
+}
+
+/** 停止定位与耗时定时器（离开页面或 App 进入后台时调用） */
+function stopTimers() {
+  if (timer > 0) {
+    clearInterval(timer)
+    timer = 0
+  }
+  if (elapsedTimer > 0) {
+    clearInterval(elapsedTimer)
+    elapsedTimer = 0
+  }
+}
+
+async function loadDetail() {
+  uni.showLoading({ title: '加载路线数据…' })
+  try {
+    const detail = await fetchTaskDetail(taskId.value)
+    uni.hideLoading()
+    task.value = detail
+    waypoints = detail.waypoints
+    startedAt = detail.started_at != null ? new Date(detail.started_at!).getTime() : Date.now()
+
+    // 还原历史轨迹点
+    const history: Point[] = []
+    detail.points.forEach((p: TrackPoint) => {
+      history.push({ lng: p.lng, lat: p.lat } as Point)
+      if (p.distance > maxDistance.value) maxDistance.value = Math.round(p.distance)
+    })
+    trackPoints.value = history
+    distance.value = detail.points.length > 0 ? Math.round(detail.points[detail.points.length - 1].distance) : 0
+    deviation.value = detail.points.length > 0 && detail.points[detail.points.length - 1].deviation == 1
+    if (deviation.value) {
+      alarmVisible.value = true
+      alarmText.value = '当前车辆已偏离规划路线 ' + distance.value + ' 米，请立即驶回规划路线！'
+    }
+
+    if (waypoints.length > 0) {
+      centerLat.value = waypoints[0].lat
+      centerLng.value = waypoints[0].lng
+    }
+    if (history.length > 0) {
+      const last = history[history.length - 1]
+      centerLat.value = last.lat
+      centerLng.value = last.lng
+    }
+
+    renderMap(detail)
+    startTimers()
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  }
+}
+
+function onMarkerTap(e: UniMapMarkerTapEvent) {
+  const d = e.detail
+  if (d != null) {
+    const mid = d!.markerId
+    console.log('[track] 点击标记：' + (mid != null ? mid.toString() : '未知'))
+  }
+}
+
+function goSign() {
+  autoLocate = false
+  stopTimers()
+  uni.navigateTo({ url: '/pages/sign/sign?id=' + taskId.value })
+}
+
+onLoad((options) => {
+  taskId.value = parseInt((options != null && options['id'] != null) ? (options['id'] as string) : '0')
+  loadDetail()
+})
+
+onShow(() => {
+  // 从签名页返回、或 App 从后台回到前台时，继续采集定位
+  if (task.value != null && task.value!.status == 'running') {
+    autoLocate = true
+    startTimers()
+  }
+})
+
+onHide(() => {
+  // 进入签名页或 App 切后台时停止定位，避免无意义的后台定位与耗电
+  autoLocate = false
+  stopTimers()
+})
+
+onUnload(() => {
+  autoLocate = false
+  stopTimers()
+})
+
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #e8edf3;
+}
+.map {
+  flex: 1;
+  width: 100%;
+}
+.top-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  background-color: rgba(255, 255, 255, 0.96);
+  border-radius: 16px;
+  padding: 12px 14px;
+  flex-direction: column;
+}
+.title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #64748b;
+}
+.status-row {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 9px;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.dot-ok {
+  background-color: #10b981;
+}
+.dot-warn {
+  background-color: #ef4444;
+}
+.status-text {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.text-ok {
+  color: #047857;
+}
+.text-warn {
+  color: #b91c1c;
+}
+.distance {
+  margin-left: auto;
+  font-size: 12px;
+  color: #64748b;
+}
+.alarm {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 118px;
+  background-color: #dc2626;
+  background-image: linear-gradient(to bottom right, #dc2626, #f97316);
+  border-radius: 16px;
+  padding: 12px 14px;
+  flex-direction: row;
+}
+.alarm-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background-color: rgba(255, 255, 255, 0.24);
+  align-items: center;
+  justify-content: center;
+  margin-right: 10px;
+}
+.alarm-icon-text {
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+}
+.alarm-body {
+  flex: 1;
+  flex-direction: column;
+}
+.alarm-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.alarm-text {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #fff7ed;
+  line-height: 18px;
+}
+.bottom-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ffffff;
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  padding: 16px 16px 20px 16px;
+  flex-direction: column;
+}
+.metrics {
+  flex-direction: row;
+}
+.metric {
+  flex: 1;
+  align-items: center;
+  flex-direction: column;
+}
+.metric-label {
+  font-size: 11px;
+  color: #94a3b8;
+}
+.metric-value {
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.actions {
+  flex-direction: row;
+  margin-top: 14px;
+}
+.btn {
+  height: 44px;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.btn-primary {
+  flex: 1;
+  background-color: #2563eb;
+  background-image: linear-gradient(to bottom right, #2563eb, #1d4ed8);
+}
+.btn-ghost {
+  width: 44%;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  margin-right: 10px;
+}
+.btn-text {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn-text-dark {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+</style>

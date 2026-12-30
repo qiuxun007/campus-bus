@@ -1,0 +1,32 @@
+# 依赖目录
+node_modules/
+
+# 构建产物
+dist/
+unpackage/
+tmp-esbuild/
+
+# 环境变量与本地配置
+.env
+.env.local
+
+# 本地运行数据库（由 npm run seed 生成）
+backend/data/*.db
+backend/data/*.db-shm
+backend/data/*.db-wal
+backend/data/*.db-journal
+
+# 日志
+*.log
+
+# Office 临时锁文件
+~$*
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# WorkBuddy 工作区数据
+.workbuddy/

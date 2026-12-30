@@ -1,0 +1,8 @@
+{
+  "name": "campus-bus-tools",
+  "private": true,
+  "description": "截图与报告插图生成脚本（依赖本机 Edge 浏览器，无需下载 Chromium）",
+  "dependencies": {
+    "puppeteer-core": "^23.10.4"
+  }
+}

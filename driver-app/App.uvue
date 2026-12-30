@@ -1,0 +1,18 @@
+<script setup lang="uts">
+import { onLaunch, onShow } from '@dcloudio/uni-app'
+import { getToken } from './utils/auth.uts'
+
+/**
+ * 应用入口：启动时检查本地登录凭证，未登录跳转登录页，已登录进入任务列表
+ */
+onLaunch((options) => {
+  console.log('[校车司机端] App Launch: ' + options.path)
+})
+
+onShow((options) => {
+  const token = getToken()
+  if (token == '') {
+    uni.reLaunch({ url: '/pages/login/login' })
+  }
+})
+</script>

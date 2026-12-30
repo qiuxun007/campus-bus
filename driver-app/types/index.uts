@@ -1,0 +1,133 @@
+/** 数据类型定义（uni-app x / uts） */
+import type { Point } from '../utils/geo.uts'
+
+export type UserInfo = {
+  id: number
+  name: string
+  username: string
+  role: string
+  roleText: string
+  employeeNo: string
+}
+
+export type LoginResult = {
+  token: string
+  user: UserInfo
+}
+
+export type LngLat = {
+  lng: number
+  lat: number
+}
+
+export type TaskItem = {
+  id: number
+  task_no: string
+  title: string
+  direction: string
+  status: string
+  status_text: string
+  start_time: string
+  end_time: string
+  plate_no: string
+  bus_model: string
+  route_name: string
+  route_color: string
+  driver_name: string | null
+  deviation_count: number
+  deviation_threshold: number
+  signature: string | null
+}
+
+export type TaskCard = {
+  id: number
+  task_no: string
+  title: string
+  direction: string
+  status: string
+  status_text: string
+  route_name: string
+  route_color: string
+  plate_no: string
+  bus_model: string
+  date_text: string
+  time_range: string
+  deviation_text: string
+  active_class: string
+}
+
+export type TrackPoint = {
+  id: number
+  lng: number
+  lat: number
+  speed: number
+  accuracy: number
+  deviation: number
+  distance: number
+  recorded_at: string
+}
+
+export type AlarmItem = {
+  id: number
+  message: string
+  distance: number
+  handled: number
+  created_at: string
+  lng: number
+  lat: number
+}
+
+export type TaskDetail = {
+  id: number
+  task_no: string
+  title: string
+  direction: string
+  status: string
+  status_text: string
+  start_time: string
+  end_time: string
+  started_at: string | null
+  finished_at: string | null
+  plate_no: string
+  bus_model: string
+  route_name: string
+  route_color: string
+  deviation_threshold: number
+  deviation_count: number
+  signature: string | null
+  sign_time: string | null
+  waypoints: Point[]
+  points: TrackPoint[]
+  alarms: AlarmItem[]
+}
+
+export type DriverStats = {
+  todayTotal: number
+  todo: number
+  running: number
+  completed: number
+}
+
+export type MyTaskResult = {
+  total: number
+  list: TaskItem[]
+  stats: DriverStats
+}
+
+export type ReportResult = {
+  accepted: number
+  distance: number
+  deviation: boolean
+  alarm: AlarmItem | null
+}
+
+export type ToolTrace = {
+  name: string
+  summary: string
+}
+
+export type AgentReply = {
+  answer: string
+  mode: string
+  toolTrace: ToolTrace[]
+}

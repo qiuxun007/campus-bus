@@ -1,0 +1,69 @@
+/**
+ * 运行环境配置：后端接口地址（支持在登录页“服务器地址”运行时修改）。
+ *
+ * 默认地址按平台区分：
+ *  - H5 / 内置浏览器：http://localhost:3000/api
+ *  - Android App（HBuilderX + MuMu 模拟器）：http://10.39.156.29:3000/api
+ *    这是当前开发电脑的 WLAN 地址，MuMu 走桥接网络时使用该地址。
+ *
+ * 换 Wi-Fi 或电脑 IP 变了不需要改代码：在司机端登录页点击“服务器地址”填写新地址即可，
+ * 设置保存在本机存储中；留空保存即恢复默认。
+ *  - Android 官方 AVD：http://10.0.2.2:3000/api
+ *  - MuMu / USB 真机（先执行 adb reverse tcp:3000 tcp:3000）：http://127.0.0.1:3000/api
+ *  - 真机同一 Wi-Fi：填电脑当前的 WLAN IPv4，例如 http://192.168.1.100:3000
+ */
+// #ifdef H5
+export const DEFAULT_BASE_URL: string = 'http://localhost:3000/api'
+// #endif
+// #ifndef H5
+export const DEFAULT_BASE_URL: string = 'http://10.39.156.29:3000/api'
+// #endif
+
+const BASE_URL_KEY = 'driver_api_base'
+
+/**
+ * 规范化接口地址：
+ * 1）去掉首尾空白与末尾的斜杠；
+ * 2）没有协议时补 http://；
+ * 3）未以 /api 结尾时自动补全 /api。
+ */
+export function normalizeBaseUrl(input: string): string {
+  let s = input.trim()
+  if (s == '') return ''
+  if (!s.startsWith('http://') && !s.startsWith('https://')) {
+    s = 'http://' + s
+  }
+  while (s.length > 0 && s.substring(s.length - 1) == '/') {
+    s = s.substring(0, s.length - 1)
+  }
+  if (s.length < 4 || s.substring(s.length - 4) != '/api') {
+    s = s + '/api'
+  }
+  return s
+}
+
+/** 当前生效的接口地址：本地设置优先，否则用平台默认值 */
+export function getBaseUrl(): string {
+  const saved = uni.getStorageSync(BASE_URL_KEY)
+  if (typeof saved === 'string' && saved != '') {
+    return saved
+  }
+  return DEFAULT_BASE_URL
+}
+
+/** 保存自定义接口地址；传入空字符串表示恢复默认。返回实际生效的地址 */
+export function setBaseUrl(url: string): string {
+  const s = normalizeBaseUrl(url)
+  if (s == '') {
+    uni.removeStorageSync(BASE_URL_KEY)
+    return DEFAULT_BASE_URL
+  }
+  uni.setStorageSync(BASE_URL_KEY, s)
+  return s
+}
+
+/** 恢复默认接口地址 */
+export function resetBaseUrl(): string {
+  uni.removeStorageSync(BASE_URL_KEY)
+  return DEFAULT_BASE_URL
+}

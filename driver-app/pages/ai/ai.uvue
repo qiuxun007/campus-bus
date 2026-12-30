@@ -1,0 +1,265 @@
+<template>
+  <view class="page">
+    <view class="hero">
+      <view class="hero-badge"><text class="hero-badge-text">AI</text></view>
+      <text class="hero-title">校车任务助手</text>
+      <text class="hero-sub">已接入任务数据库 · 仅可查询本人接送任务</text>
+    </view>
+
+    <scroll-view class="chat" scroll-y="true" :scroll-into-view="lastId" scroll-with-animation="true">
+      <view v-for="m in messages" :key="m.id" :id="'msg-' + m.id" class="msg" :class="m.role == 'user' ? 'msg-user' : ''">
+        <view class="msg-avatar" :class="m.role == 'user' ? 'avatar-user' : 'avatar-ai'">
+          <text class="msg-avatar-text">{{ m.role == 'user' ? '我' : 'AI' }}</text>
+        </view>
+        <view class="bubble-col">
+          <view class="bubble" :class="m.role == 'user' ? 'bubble-user' : 'bubble-ai'">
+            <text class="bubble-text" :class="m.role == 'user' ? 'bubble-text-user' : ''">{{ m.content }}</text>
+          </view>
+          <view v-if="m.trace != ''" class="trace">
+            <text class="trace-text">⚙ 调用工具 {{ m.trace }}</text>
+          </view>
+        </view>
+      </view>
+      <view v-if="sending" class="msg">
+        <view class="msg-avatar avatar-ai"><text class="msg-avatar-text">AI</text></view>
+        <view class="bubble bubble-ai"><text class="bubble-text dim">正在查询任务数据库…</text></view>
+      </view>
+      <view class="chat-bottom"></view>
+    </scroll-view>
+
+    <scroll-view class="chips" scroll-x="true" :show-scrollbar="false">
+      <view v-for="c in chips" :key="c" class="chip" @click="ask(c)">
+        <text class="chip-text">{{ c }}</text>
+      </view>
+    </scroll-view>
+
+    <view class="inputbar">
+      <input class="input" v-model="input" placeholder="问问您的接送任务…" placeholder-style="color:#94a3b8" confirm-type="send" @confirm="ask('')" />
+      <view class="send" @click="ask('')">
+        <text class="send-text">发送</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import type { AgentReply, ToolTrace } from '../../types/index.uts'
+import { getUser } from '../../utils/auth.uts'
+import { askAgent } from '../../utils/request.uts'
+
+type ChatMsg = {
+  id: number
+  role: string
+  content: string
+  trace: string
+}
+
+const messages = ref<ChatMsg[]>([])
+const chips = ref<string[]>([
+  '我今天的任务有哪些',
+  '我的下一个任务是什么',
+  '我完成了几趟任务',
+  '我有没有路线偏离记录'
+])
+const input = ref<string>('')
+const sending = ref<boolean>(false)
+const lastId = ref<string>('')
+let seq: number = 0
+
+function addMsg(role: string, content: string, trace: string) {
+  seq++
+  messages.value.push({ id: seq, role: role, content: content, trace: trace } as ChatMsg)
+  lastId.value = 'msg-' + seq
+}
+
+async function ask(text: string) {
+  const question: string = text != '' ? text : input.value.trim()
+  if (question == '' || sending.value) return
+  input.value = ''
+  addMsg('user', question, '')
+  sending.value = true
+  try {
+    const res = await askAgent(question)
+    sending.value = false
+    let traceName: string = ''
+    if (res.toolTrace.length > 0) {
+      const last: ToolTrace = res.toolTrace[res.toolTrace.length - 1]
+      traceName = last.name
+    }
+    addMsg('agent', res.answer, traceName)
+  } catch (e) {
+    sending.value = false
+    addMsg('agent', '查询失败：' + (e as Error).message, '')
+  }
+}
+
+onLoad((_options) => {
+  const user = getUser()
+  const name = user != null ? user!.name : '师傅'
+  addMsg('agent', '您好，' + name + '！我是校车任务助手。我可以帮您查询本人的接送任务安排、任务完成情况以及路线偏离记录，请问想了解什么？', '')
+})
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #f4f6fb;
+}
+.hero {
+  background-color: #4338ca;
+  background-image: linear-gradient(to bottom right, #4338ca, #2563eb);
+  padding: 16px 16px 18px 16px;
+  align-items: center;
+  flex-direction: column;
+}
+.hero-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.18);
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.hero-badge-text {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hero-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.hero-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #e0e7ff;
+}
+.chat {
+  flex: 1;
+  padding: 14px 14px 0 14px;
+}
+.msg {
+  flex-direction: row;
+  margin-bottom: 12px;
+}
+.msg-user {
+  flex-direction: row-reverse;
+}
+.msg-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  align-items: center;
+  justify-content: center;
+  margin-right: 8px;
+}
+.msg-user .msg-avatar {
+  margin-right: 0;
+  margin-left: 8px;
+}
+.avatar-ai {
+  background-color: #6366f1;
+  background-image: linear-gradient(to bottom right, #6366f1, #2563eb);
+}
+.avatar-user {
+  background-color: #1e293b;
+}
+.msg-avatar-text {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.bubble-col {
+  flex-direction: column;
+  max-width: 280px;
+}
+.bubble {
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+.bubble-ai {
+  background-color: #ffffff;
+  border: 1px solid #eef2f7;
+  border-top-left-radius: 4px;
+}
+.bubble-user {
+  background-color: #2563eb;
+  border-top-right-radius: 4px;
+}
+.bubble-text {
+  font-size: 13px;
+  line-height: 21px;
+  color: #334155;
+}
+.bubble-text-user {
+  color: #ffffff;
+}
+.dim {
+  color: #94a3b8;
+}
+.trace {
+  margin-top: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background-color: #f5f3ff;
+  align-self: flex-start;
+}
+.trace-text {
+  font-size: 10.5px;
+  color: #6d28d9;
+}
+.chat-bottom {
+  height: 8px;
+}
+.chips {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  flex-direction: row;
+  max-height: 48px;
+}
+.chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #dbeafe;
+  background-color: #ffffff;
+  margin-right: 8px;
+}
+.chip-text {
+  font-size: 12px;
+  color: #1d4ed8;
+}
+.inputbar {
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 14px 16px 14px;
+}
+.input {
+  flex: 1;
+  height: 42px;
+  border-radius: 21px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  padding: 0 16px;
+  font-size: 13.5px;
+  color: #0f172a;
+  margin-right: 8px;
+}
+.send {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 21px;
+  background-color: #2563eb;
+  align-items: center;
+  justify-content: center;
+}
+.send-text {
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+</style>

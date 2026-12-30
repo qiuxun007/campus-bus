@@ -1,0 +1,503 @@
+<template>
+  <view class="page">
+    <!-- 顶部信息 -->
+    <view class="hero">
+      <view class="hero-row">
+        <view class="hero-left">
+          <text class="hello">{{ userName }}，您好</text>
+          <text class="hello-sub">校车司机 · 工号 {{ employeeNo }}</text>
+        </view>
+        <view class="avatar">
+          <text class="avatar-text">{{ avatarText }}</text>
+        </view>
+      </view>
+      <view class="stats">
+        <view class="stat">
+          <text class="stat-num">{{ stats.todayTotal }}</text>
+          <text class="stat-label">今日任务</text>
+        </view>
+        <view class="stat">
+          <text class="stat-num">{{ stats.todo }}</text>
+          <text class="stat-label">待执行</text>
+        </view>
+        <view class="stat">
+          <text class="stat-num">{{ stats.running }}</text>
+          <text class="stat-label">执行中</text>
+        </view>
+        <view class="stat">
+          <text class="stat-num">{{ stats.completed }}</text>
+          <text class="stat-label">已完成</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 快捷入口 -->
+    <view class="quick">
+      <view class="quick-item" @click="goScan">
+        <text class="quick-icon">扫</text>
+        <text class="quick-text">扫码认定</text>
+      </view>
+      <view class="quick-item" @click="goAi">
+        <text class="quick-icon">AI</text>
+        <text class="quick-text">智能查询</text>
+      </view>
+      <view class="quick-item" @click="goProfile">
+        <text class="quick-icon">我</text>
+        <text class="quick-text">个人中心</text>
+      </view>
+    </view>
+
+    <!-- 状态筛选 -->
+    <view class="tabs">
+      <view class="tab" :class="filter == '' ? 'tab-active' : ''" @click="setFilter('')">
+        <text class="tab-text" :class="filter == '' ? 'tab-text-active' : ''">全部</text>
+      </view>
+      <view class="tab" :class="filter == 'todo' ? 'tab-active' : ''" @click="setFilter('todo')">
+        <text class="tab-text" :class="filter == 'todo' ? 'tab-text-active' : ''">待执行</text>
+      </view>
+      <view class="tab" :class="filter == 'completed' ? 'tab-active' : ''" @click="setFilter('completed')">
+        <text class="tab-text" :class="filter == 'completed' ? 'tab-text-active' : ''">已完成</text>
+      </view>
+    </view>
+
+    <!-- 任务列表 -->
+    <scroll-view class="list" scroll-y="true" @scrolltolower="loadMore">
+      <view v-if="loading && tasks.length == 0" class="empty">
+        <text class="empty-text">正在加载接送任务…</text>
+      </view>
+      <view v-else-if="cards.length == 0" class="empty">
+        <text class="empty-text">暂无可展示的接送任务</text>
+      </view>
+
+      <view v-for="t in cards" :key="t.id" class="task-card" :class="t.active_class">
+        <view class="tc-head">
+          <text class="tc-title">{{ t.title }}</text>
+          <text class="badge" :class="'badge-' + t.status">{{ t.status_text }}</text>
+        </view>
+        <text class="tc-no">{{ t.task_no }} · {{ t.direction }}</text>
+
+        <view class="tc-rows">
+          <view class="tc-row">
+            <view class="dot"></view>
+            <text class="tc-row-text">{{ t.date_text }} {{ t.time_range }}</text>
+          </view>
+          <view class="tc-row">
+            <view class="dot" :style="{ backgroundColor: t.route_color }"></view>
+            <text class="tc-row-text">{{ t.route_name }}</text>
+          </view>
+          <view class="tc-row">
+            <view class="dot"></view>
+            <text class="tc-row-text">{{ t.plate_no }} · {{ t.bus_model }}</text>
+          </view>
+          <view class="tc-row">
+            <view class="dot"></view>
+            <text class="tc-row-text">{{ t.deviation_text }}</text>
+          </view>
+        </view>
+
+        <view class="tc-foot">
+          <text v-if="t.status == 'assigned'" class="tc-hint">请扫描校车二维码认定任务</text>
+          <text v-else-if="t.status == 'verified'" class="tc-hint">已认定，点击开始执行</text>
+          <text v-else-if="t.status == 'running'" class="tc-hint">任务执行中，可继续跟踪</text>
+          <text v-else-if="t.status == 'completed'" class="signed">已手写签名</text>
+          <text v-else class="tc-hint">{{ t.status_text }}</text>
+
+          <view class="tc-actions">
+            <view v-if="t.status == 'assigned'" class="btn btn-primary" @click="goScanTask(t)">
+              <text class="btn-text">扫码认定</text>
+            </view>
+            <view v-else-if="t.status == 'verified'" class="btn btn-primary" @click="handleStart(t)">
+              <text class="btn-text">开始任务</text>
+            </view>
+            <view v-else-if="t.status == 'running'" class="btn btn-primary" @click="goTrack(t)">
+              <text class="btn-text">继续跟踪</text>
+            </view>
+            <view v-else-if="t.status == 'completed'" class="btn btn-ghost" @click="viewSignature(t)">
+              <text class="btn-text-dark">查看签名</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="list-bottom"></view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import type { DriverStats, TaskCard, TaskItem } from '../../types/index.uts'
+import { clearAuth, getUser } from '../../utils/auth.uts'
+import { fmtDate, fmtTime } from '../../utils/geo.uts'
+import { fetchMyTasks, startTask } from '../../utils/request.uts'
+
+const tasks = ref<TaskItem[]>([])
+const filter = ref<string>('')
+const loading = ref<boolean>(false)
+const userName = ref<string>('司机')
+const employeeNo = ref<string>('')
+const avatarText = ref<string>('司')
+const stats = ref<DriverStats>({ todayTotal: 0, todo: 0, running: 0, completed: 0 })
+
+const filtered = computed((): TaskItem[] => {
+  if (filter.value == 'todo') {
+    return tasks.value.filter((t: TaskItem): boolean => t.status == 'assigned' || t.status == 'verified' || t.status == 'running')
+  }
+  if (filter.value == 'completed') {
+    return tasks.value.filter((t: TaskItem): boolean => t.status == 'completed')
+  }
+  return tasks.value
+})
+
+const cards = computed((): TaskCard[] => {
+  const list: TaskCard[] = []
+  filtered.value.forEach((t: TaskItem) => {
+    const active: boolean = t.status == 'assigned' || t.status == 'verified' || t.status == 'running'
+    list.push({
+      id: t.id,
+      task_no: t.task_no,
+      title: t.title,
+      direction: t.direction,
+      status: t.status,
+      status_text: t.status_text,
+      route_name: t.route_name,
+      route_color: t.route_color,
+      plate_no: t.plate_no,
+      bus_model: t.bus_model,
+      date_text: fmtDate(t.start_time),
+      time_range: fmtTime(t.start_time) + ' - ' + fmtTime(t.end_time),
+      deviation_text: t.deviation_count > 0 ? ('偏离 ' + t.deviation_count.toString() + ' 次') : '路线正常',
+      active_class: active ? 'task-card-active' : ''
+    } as TaskCard)
+  })
+  return list
+})
+
+function setFilter(f: string) {
+  filter.value = f
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await fetchMyTasks()
+    tasks.value = res.list
+    stats.value = res.stats
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+
+onShow(() => {
+  const user = getUser()
+  if (user == null) {
+    uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
+  userName.value = user.name
+  employeeNo.value = user.employeeNo
+  avatarText.value = user.name.substring(0, 1)
+  load()
+})
+
+onPullDownRefresh(() => {
+  load().then(() => {
+    uni.stopPullDownRefresh()
+  })
+})
+
+function loadMore() {
+  // 任务量较少时一次性加载完成，此处保留分页扩展点
+}
+
+function goScan() {
+  uni.navigateTo({ url: '/pages/scan/scan' })
+}
+
+function goAi() {
+  uni.navigateTo({ url: '/pages/ai/ai' })
+}
+
+function goProfile() {
+  uni.navigateTo({ url: '/pages/profile/profile' })
+}
+
+function goScanTask(t: TaskCard) {
+  uni.navigateTo({ url: '/pages/scan/scan?taskId=' + t.id })
+}
+
+function goTrack(t: TaskCard) {
+  uni.navigateTo({ url: '/pages/track/track?id=' + t.id })
+}
+
+async function handleStart(t: TaskCard) {
+  uni.showLoading({ title: '正在开始任务…' })
+  try {
+    await startTask(t.id)
+    uni.hideLoading()
+    uni.navigateTo({ url: '/pages/track/track?id=' + t.id })
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  }
+}
+
+function viewSignature(t: TaskCard) {
+  uni.navigateTo({ url: '/pages/sign/sign?id=' + t.id + '&mode=view' })
+}
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #f4f6fb;
+}
+.hero {
+  background-color: #1d4ed8;
+  background-image: linear-gradient(to bottom right, #1d4ed8, #3b82f6);
+  padding: 16px 18px 22px 18px;
+  border-bottom-left-radius: 26px;
+  border-bottom-right-radius: 26px;
+}
+.hero-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.hero-left {
+  flex-direction: column;
+}
+.hello {
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+.hello-sub {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #dbeafe;
+}
+.avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  background-color: rgba(255, 255, 255, 0.18);
+  align-items: center;
+  justify-content: center;
+}
+.avatar-text {
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+}
+.stats {
+  flex-direction: row;
+  margin-top: 18px;
+}
+.stat {
+  flex: 1;
+  margin: 0 4px;
+  background-color: rgba(255, 255, 255, 0.13);
+  border-radius: 14px;
+  padding: 9px 0 8px 0;
+  align-items: center;
+}
+.stat-num {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.stat-label {
+  margin-top: 3px;
+  font-size: 11px;
+  color: #dbeafe;
+}
+.quick {
+  flex-direction: row;
+  margin: 14px 14px 0 14px;
+  background-color: #ffffff;
+  border-radius: 16px;
+  padding: 12px 6px;
+}
+.quick-item {
+  flex: 1;
+  align-items: center;
+}
+.quick-icon {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  border-radius: 14px;
+  background-color: #eff6ff;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+.quick-text {
+  font-size: 12px;
+  color: #475569;
+}
+.tabs {
+  flex-direction: row;
+  padding: 14px 16px 4px 16px;
+}
+.tab {
+  padding: 7px 16px;
+  border-radius: 999px;
+  background-color: #e8edf6;
+  margin-right: 8px;
+}
+.tab-active {
+  background-color: #2563eb;
+}
+.tab-text {
+  font-size: 13px;
+  color: #64748b;
+}
+.tab-text-active {
+  color: #ffffff;
+  font-weight: 600;
+}
+.list {
+  flex: 1;
+  padding: 10px 14px 0 14px;
+}
+.empty {
+  padding: 48px 0;
+  align-items: center;
+}
+.empty-text {
+  font-size: 13px;
+  color: #94a3b8;
+}
+.task-card {
+  background-color: #ffffff;
+  border-radius: 18px;
+  padding: 15px 15px 13px 15px;
+  margin-bottom: 12px;
+  border: 1px solid #eef2f7;
+}
+.task-card-active {
+  border-color: #bfdbfe;
+}
+.tc-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.tc-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+  flex: 1;
+  margin-right: 8px;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.badge-assigned {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+.badge-verified {
+  background-color: #ede9fe;
+  color: #6d28d9;
+}
+.badge-running {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+.badge-completed {
+  background-color: #d1fae5;
+  color: #047857;
+}
+.badge-cancelled {
+  background-color: #ffe4e6;
+  color: #be123c;
+}
+.tc-no {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.tc-rows {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-top: 11px;
+}
+.tc-row {
+  width: 50%;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 0;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: #93c5fd;
+  margin-right: 6px;
+}
+.tc-row-text {
+  font-size: 12.5px;
+  color: #475569;
+  flex: 1;
+}
+.tc-foot {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.tc-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+  flex: 1;
+}
+.signed {
+  font-size: 11.5px;
+  color: #059669;
+  background-color: #ecfdf5;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.tc-actions {
+  flex-direction: row;
+}
+.btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.btn-primary {
+  background-color: #2563eb;
+}
+.btn-ghost {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+.btn-text {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.btn-text-dark {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+.list-bottom {
+  height: 24px;
+}
+</style>

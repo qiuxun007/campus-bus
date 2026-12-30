@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>校车司机端 · 校车接送任务管理系统</title>
+    <link rel="stylesheet" href="./vendor/leaflet.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 状态栏 -->
+      <div class="statusbar" id="statusbar">
+        <span class="sb-time">08:36</span>
+        <span class="sb-icons"><i class="sig"></i><i class="wifi"></i><i class="battery"></i></span>
+      </div>
+
+      <!-- 1. 登录 -->
+      <section class="screen active" id="screen-login">
+        <div class="login-top">
+          <div class="login-logo" id="loginLogo"></div>
+          <h1>校车司机端</h1>
+          <p>校车接送任务管理系统</p>
+        </div>
+        <div class="login-card">
+          <label class="field-label">手机号 / 工号</label>
+          <input class="field" id="loginUser" value="13800001001" placeholder="请输入手机号或工号" />
+          <label class="field-label">登录密码</label>
+          <input class="field" id="loginPwd" type="password" value="123456" placeholder="请输入密码" />
+          <button class="btn btn-primary btn-block" id="btnLogin">登录</button>
+          <p class="login-tip">演示账号：13800001001 / 123456（司机 张伟）</p>
+        </div>
+        <div class="login-foot">uni-app x + TypeScript 移动端</div>
+      </section>
+
+      <!-- 2. 任务列表 -->
+      <section class="screen" id="screen-tasks">
+        <header class="hero">
+          <div class="hero-row">
+            <div>
+              <div class="hero-hello" id="heroHello">张伟，您好</div>
+              <div class="hero-sub" id="heroSub">校车司机 · 工号 D2026001</div>
+            </div>
+            <div class="hero-avatar" id="heroAvatar">张</div>
+          </div>
+          <div class="hero-stats">
+            <div class="hs-item"><b id="statToday">2</b><span>今日任务</span></div>
+            <div class="hs-item"><b id="statTodo">1</b><span>待执行</span></div>
+            <div class="hs-item"><b id="statRun">0</b><span>执行中</span></div>
+            <div class="hs-item"><b id="statDone">7</b><span>已完成</span></div>
+          </div>
+        </header>
+        <div class="tabs" id="taskTabs">
+          <button class="tab active" data-filter="">全部</button>
+          <button class="tab" data-filter="assigned">待执行</button>
+          <button class="tab" data-filter="completed">已完成</button>
+        </div>
+        <div class="list" id="taskList"></div>
+      </section>
+
+      <!-- 3. 扫码认定 -->
+      <section class="screen dark" id="screen-scan">
+        <div class="nav dark">
+          <button class="nav-back" data-back="tasks"></button>
+          <span>扫码认定</span>
+          <span class="nav-pad"></span>
+        </div>
+        <div class="scan-area" id="scanArea">
+          <div class="scan-frame">
+            <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+            <div class="scan-line"></div>
+          </div>
+          <p class="scan-hint">将校车车身上的二维码放入框内，即可认定对应接送任务</p>
+          <button class="btn btn-primary" id="btnScan">扫描校车二维码</button>
+        </div>
+        <div class="scan-result" id="scanResult"></div>
+      </section>
+
+      <!-- 4. 地图跟踪 -->
+      <section class="screen map-screen" id="screen-track">
+        <div id="driverMap"></div>
+        <div class="nav floating">
+          <button class="nav-back" data-back="tasks"></button>
+          <span>路线跟踪</span>
+          <span class="nav-pad"></span>
+        </div>
+        <div class="track-top" id="trackTop">
+          <div class="tt-title" id="trackTitle">校内循环接送（上午班）</div>
+          <div class="tt-meta" id="trackMeta">鄂A·H2105 · 校内循环线</div>
+          <div class="tt-status" id="trackStatus">
+            <span class="dot ok"></span><span id="trackStatusText">路线正常</span>
+            <span class="tt-dist" id="trackDist">距路线 0 米</span>
+          </div>
+        </div>
+        <div class="track-alarm" id="trackAlarm">
+          <div class="ta-icon">!</div>
+          <div>
+            <b>路线偏离告警</b>
+            <p id="alarmText">您已偏离规划路线 196 米，请立即驶回规划路线！</p>
+          </div>
+        </div>
+        <div class="track-bottom">
+          <div class="tb-info">
+            <div><span>已上报定位</span><b id="trackCount">0</b></div>
+            <div><span>最高偏离</span><b id="trackMax">0 米</b></div>
+            <div><span>任务耗时</span><b id="trackElapsed">00:00</b></div>
+          </div>
+          <div class="tb-actions">
+            <button class="btn btn-ghost" id="btnReport">上报当前位置</button>
+            <button class="btn btn-primary" id="btnFinish">结束任务并签名</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 手写签名 -->
+      <section class="screen" id="screen-sign">
+        <div class="nav">
+          <button class="nav-back" data-back="track"></button>
+          <span>手写签名</span>
+          <span class="nav-pad"></span>
+        </div>
+        <div class="sign-body">
+          <div class="sign-task" id="signTask"></div>
+          <div class="sign-pad-wrap">
+            <canvas id="signPad" width="660" height="380"></canvas>
+            <span class="sign-placeholder" id="signPlaceholder">请在此处手写签名</span>
+            <div class="sign-baseline"></div>
+          </div>
+          <p class="sign-tip">支持按住鼠标或手指拖动书写，签名将作为本次接送任务完成的确认凭证，提交后不可修改。</p>
+          <div class="sign-actions">
+            <button class="btn btn-ghost" id="btnSignClear">清除重写</button>
+            <button class="btn btn-primary" id="btnSignSubmit">提交签名并完成任务</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. 完成 -->
+      <section class="screen" id="screen-done">
+        <div class="done-body">
+          <div class="done-icon" id="doneIcon"></div>
+          <h2>任务已完成</h2>
+          <p class="done-sub" id="doneSub">感谢您的辛勤工作，签名已保存至任务记录</p>
+          <div class="done-card" id="doneCard"></div>
+          <button class="btn btn-primary btn-block" id="btnDoneBack">返回任务列表</button>
+        </div>
+      </section>
+
+      <!-- 7. AI 助手 -->
+      <section class="screen" id="screen-ai">
+        <div class="nav">
+          <button class="nav-back" data-back="tasks"></button>
+          <span>AI 智能助手</span>
+          <span class="nav-pad"></span>
+        </div>
+        <div class="ai-body" id="aiBody">
+          <div class="ai-hero">
+            <div class="ai-badge">AI</div>
+            <b>校车任务助手</b>
+            <p>已接入任务数据库，可查询您本人的接送任务</p>
+          </div>
+          <div class="ai-messages" id="aiMessages"></div>
+        </div>
+        <div class="ai-chips" id="aiChips">
+          <button class="chip">我今天的任务有哪些</button>
+          <button class="chip">我的下一个任务是什么</button>
+          <button class="chip">我完成了几趟任务</button>
+        </div>
+        <div class="ai-inputbar">
+          <input id="aiInput" placeholder="问问您的接送任务…" />
+          <button id="aiSend">发送</button>
+        </div>
+      </section>
+
+      <!-- 8. 我的 -->
+      <section class="screen" id="screen-me">
+        <div class="me-header">
+          <div class="me-avatar" id="meAvatar">张</div>
+          <div>
+            <div class="me-name" id="meName">张伟</div>
+            <div class="me-role" id="meEmp">工号 D2026001</div>
+          </div>
+        </div>
+        <div class="me-card">
+          <div class="me-row"><span>登录账号</span><b id="mePhone">13800001001</b></div>
+          <div class="me-row"><span>身份</span><b>校车司机</b></div>
+          <div class="me-row"><span>累计完成任务</span><b id="meDone">7 趟</b></div>
+          <div class="me-row"><span>系统版本</span><b>v1.0.0（uni-app x）</b></div>
+        </div>
+        <button class="btn btn-ghost btn-block" id="btnLogout">退出登录</button>
+      </section>
+
+      <!-- 底部导航（任务 / AI / 我的） -->
+      <nav class="tabbar" id="tabbar">
+        <button class="tb-item active" data-tab="tasks"><i class="ic ic-task"></i><span>任务</span></button>
+        <button class="tb-item" data-tab="ai"><i class="ic ic-ai"></i><span>AI 助手</span></button>
+        <button class="tb-item" data-tab="me"><i class="ic ic-me"></i><span>我的</span></button>
+      </nav>
+
+      <div class="toast" id="toast"></div>
+    </div>
+    <script src="./vendor/leaflet.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

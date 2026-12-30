@@ -1,0 +1,359 @@
+<template>
+  <view class="page">
+    <!-- 扫码区域 -->
+    <view class="scan-area">
+      <view class="scan-frame">
+        <view class="corner corner-tl"></view>
+        <view class="corner corner-tr"></view>
+        <view class="corner corner-bl"></view>
+        <view class="corner corner-br"></view>
+        <view class="scan-line"></view>
+      </view>
+      <text class="hint">将校车车身上的二维码放入框内，即可认定对应的接送任务</text>
+      <view class="btn-primary" @click="startScan">
+        <text class="btn-text">{{ scanning ? '识别中…' : '扫描校车二维码' }}</text>
+      </view>
+      <view class="manual">
+        <input class="manual-input" v-model="manualCode" placeholder="调试：粘贴二维码内容（BUS|车牌号|密钥）" placeholder-style="color:#64748b" />
+        <view class="btn-ghost" @click="submitManual">
+          <text class="btn-text-white">手动认定</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 认定结果面板 -->
+    <view v-if="result != null" class="sheet">
+      <view class="sheet-head">
+        <view class="ok-icon"><text class="ok-text">✓</text></view>
+        <view class="sheet-head-text">
+          <text class="sheet-title">任务认定成功</text>
+          <text class="sheet-sub">校车二维码校验通过 · {{ result!.plate_no }}</text>
+        </view>
+      </view>
+
+      <view class="info-card">
+        <view class="info-row">
+          <text class="info-label">任务名称</text>
+          <text class="info-value">{{ result!.title }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">任务编号</text>
+          <text class="info-value">{{ result!.task_no }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">运行路线</text>
+          <text class="info-value">{{ result!.route_name }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">计划时间</text>
+          <text class="info-value">{{ timeText }}</text>
+        </view>
+        <view class="info-row">
+          <text class="info-label">当前状态</text>
+          <text class="info-value blue">{{ result!.status_text }}</text>
+        </view>
+      </view>
+
+      <view class="sheet-actions">
+        <view class="btn-ghost flex1" @click="backToTasks">
+          <text class="btn-text-dark">返回</text>
+        </view>
+        <view class="btn-primary flex1" @click="goStart">
+          <text class="btn-text">开始执行任务</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import type { TaskDetail } from '../../types/index.uts'
+import { fmtDate, fmtTime } from '../../utils/geo.uts'
+import { startTask, verifyByQr } from '../../utils/request.uts'
+
+const taskId = ref<number>(0)
+const scanning = ref<boolean>(false)
+const manualCode = ref<string>('')
+const result = ref<TaskDetail | null>(null)
+
+const timeText = computed((): string => {
+  const r = result.value
+  if (r == null) return ''
+  return fmtDate(r.start_time) + ' ' + fmtTime(r.start_time) + ' - ' + fmtTime(r.end_time)
+})
+
+onLoad((options) => {
+  if (options != null && options['taskId'] != null) {
+    taskId.value = parseInt(options['taskId'] as string)
+  }
+})
+
+async function handleQr(qrContent: string) {
+  uni.showLoading({ title: '正在校验二维码…' })
+  try {
+    const detail = await verifyByQr(qrContent)
+    uni.hideLoading()
+    result.value = detail
+    uni.showToast({ title: '任务认定成功', icon: 'success' })
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  }
+}
+
+/** 调用 uni.scanCode 扫描校车二维码，拿到内容后提交后端完成认定 */
+function startScan() {
+  if (scanning.value) return
+  scanning.value = true
+  uni.scanCode({
+    onlyFromCamera: false,
+    scanType: ['qrCode'],
+    success: (res: ScanCodeSuccess) => {
+      scanning.value = false
+      handleQr(res.result)
+    },
+    fail: (_err: ScanCodeFail) => {
+      scanning.value = false
+      uni.showToast({ title: '已取消扫码或扫码失败，请重试', icon: 'none' })
+    }
+  })
+}
+
+function submitManual() {
+  if (manualCode.value.trim() == '') {
+    uni.showToast({ title: '请先输入二维码内容', icon: 'none' })
+    return
+  }
+  handleQr(manualCode.value.trim())
+}
+
+async function goStart() {
+  if (result.value == null) return
+  const id = result.value!.id
+  uni.showLoading({ title: '正在开始任务…' })
+  try {
+    await startTask(id)
+    uni.hideLoading()
+    uni.redirectTo({ url: '/pages/track/track?id=' + id })
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  }
+}
+
+function backToTasks() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #0b1220;
+  flex-direction: column;
+}
+.scan-area {
+  flex: 1;
+  align-items: center;
+  padding: 34px 24px 24px 24px;
+}
+.scan-frame {
+  width: 236px;
+  height: 236px;
+  border-radius: 20px;
+  border: 1px dashed rgba(148, 163, 184, 0.4);
+  background-color: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  justify-content: center;
+  align-items: center;
+}
+.corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-color: #3b82f6;
+  border-width: 3px;
+}
+.corner-tl {
+  left: 0;
+  top: 0;
+  border-right-width: 0;
+  border-bottom-width: 0;
+  border-top-left-radius: 14px;
+}
+.corner-tr {
+  right: 0;
+  top: 0;
+  border-left-width: 0;
+  border-bottom-width: 0;
+  border-top-right-radius: 14px;
+}
+.corner-bl {
+  left: 0;
+  bottom: 0;
+  border-right-width: 0;
+  border-top-width: 0;
+  border-bottom-left-radius: 14px;
+}
+.corner-br {
+  right: 0;
+  bottom: 0;
+  border-left-width: 0;
+  border-top-width: 0;
+  border-bottom-right-radius: 14px;
+}
+.scan-line {
+  position: absolute;
+  left: 30px;
+  right: 30px;
+  top: 110px;
+  height: 2px;
+  background-color: #60a5fa;
+}
+.hint {
+  margin-top: 24px;
+  margin-bottom: 26px;
+  font-size: 13px;
+  color: #94a3b8;
+  text-align: center;
+  line-height: 22px;
+}
+.btn-primary {
+  width: 230px;
+  height: 46px;
+  border-radius: 14px;
+  background-color: #2563eb;
+  background-image: linear-gradient(to bottom right, #2563eb, #1d4ed8);
+  align-items: center;
+  justify-content: center;
+}
+.btn-text {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.manual {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 30px;
+  width: 100%;
+}
+.manual-input {
+  flex: 1;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 11px;
+  padding: 0 10px;
+  margin-right: 8px;
+}
+.btn-ghost {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background-color: rgba(255, 255, 255, 0.08);
+  align-items: center;
+  justify-content: center;
+}
+.btn-text-white {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sheet {
+  background-color: #ffffff;
+  border-top-left-radius: 26px;
+  border-top-right-radius: 26px;
+  padding: 22px 20px 26px 20px;
+}
+.sheet-head {
+  flex-direction: row;
+  align-items: center;
+}
+.ok-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  background-color: #10b981;
+  align-items: center;
+  justify-content: center;
+  margin-right: 10px;
+}
+.ok-text {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+}
+.sheet-head-text {
+  flex-direction: column;
+  flex: 1;
+}
+.sheet-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.sheet-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748b;
+}
+.info-card {
+  margin-top: 16px;
+  border-radius: 16px;
+  background-color: #f8fafc;
+  border: 1px solid #eef2f7;
+  padding: 8px 14px;
+}
+.info-row {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.info-label {
+  font-size: 13px;
+  color: #64748b;
+}
+.info-value {
+  font-size: 13px;
+  color: #0f172a;
+  font-weight: 600;
+  max-width: 220px;
+  text-align: right;
+}
+.blue {
+  color: #2563eb;
+}
+.sheet-actions {
+  flex-direction: row;
+  margin-top: 18px;
+}
+.flex1 {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+}
+.btn-ghost-fill {
+  background-color: #ffffff;
+}
+.btn-text-dark {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sheet-actions .btn-ghost {
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  margin-right: 10px;
+}
+</style>

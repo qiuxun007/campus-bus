@@ -1,0 +1,65 @@
+/** 地理计算工具（uni-app x / uts）：用于司机端本地的路线偏离预判与距离显示 */
+
+export type Point = {
+  lng: number
+  lat: number
+}
+
+const RAD: number = Math.PI / 180
+
+/** 两点间球面距离（米） */
+export function haversine(a: Point, b: Point): number {
+  const dLat: number = (b.lat - a.lat) * RAD
+  const dLng: number = (b.lng - a.lng) * RAD
+  const s: number = Math.pow(Math.sin(dLat / 2), 2) +
+    Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.pow(Math.sin(dLng / 2), 2)
+  return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(s)))
+}
+
+/** 点到线段的最短距离（米），采用局部平面投影 */
+export function pointToSegment(p: Point, a: Point, b: Point): number {
+  const mPerLng: number = 111320 * Math.cos(p.lat * RAD)
+  const mPerLat: number = 110540
+  const ax: number = (a.lng - p.lng) * mPerLng
+  const ay: number = (a.lat - p.lat) * mPerLat
+  const bx: number = (b.lng - p.lng) * mPerLng
+  const by: number = (b.lat - p.lat) * mPerLat
+  const dx: number = bx - ax
+  const dy: number = by - ay
+  const len2: number = dx * dx + dy * dy
+  let t: number = len2 == 0 ? 0 : -(ax * dx + ay * dy) / len2
+  t = Math.max(0, Math.min(1, t))
+  const cx: number = ax + t * dx
+  const cy: number = ay + t * dy
+  return Math.sqrt(cx * cx + cy * cy)
+}
+
+/** 点到路线折线的最短距离（米） */
+export function distanceToPolyline(p: Point, polyline: Point[]): number {
+  if (polyline.length == 0) return 999999
+  if (polyline.length == 1) return haversine(p, polyline[0])
+  let min: number = 999999
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const d: number = pointToSegment(p, polyline[i], polyline[i + 1])
+    if (d < min) min = d
+  }
+  return min
+}
+
+/** 时间格式化：HH:mm */
+export function fmtTime(iso: string | null): string {
+  if (iso == null || iso == '') return '--:--'
+  const d = new Date(iso)
+  const h: number = d.getHours()
+  const m: number = d.getMinutes()
+  return (h < 10 ? '0' + h.toString() : h.toString()) + ':' + (m < 10 ? '0' + m.toString() : m.toString())
+}
+
+/** 日期格式化：MM-DD */
+export function fmtDate(iso: string | null): string {
+  if (iso == null || iso == '') return '--'
+  const d = new Date(iso)
+  const m: number = d.getMonth() + 1
+  const day: number = d.getDate()
+  return (m < 10 ? '0' + m.toString() : m.toString()) + '-' + (day < 10 ? '0' + day.toString() : day.toString())
+}

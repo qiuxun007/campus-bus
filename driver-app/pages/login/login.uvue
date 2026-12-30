@@ -1,0 +1,204 @@
+<template>
+  <view class="page">
+    <view class="status-bar"></view>
+
+    <view class="hero">
+      <view class="logo">
+        <text class="logo-text">校</text>
+      </view>
+      <text class="hero-title">校车司机端</text>
+      <text class="hero-sub">校车接送任务管理系统</text>
+    </view>
+
+    <view class="card">
+      <text class="label">手机号 / 工号</text>
+      <input class="field" v-model="username" placeholder="请输入手机号或工号" placeholder-style="color:#94a3b8" />
+      <text class="label">登录密码</text>
+      <input class="field" v-model="password" password="true" placeholder="请输入密码" placeholder-style="color:#94a3b8" />
+      <view class="btn-primary" @click="doLogin">
+        <text class="btn-text">{{ loading ? '登 录 中…' : '登 录' }}</text>
+      </view>
+      <text class="tip">演示账号：13800001001 / 123456</text>
+    </view>
+
+    <view class="footer">
+      <text class="footer-text">uni-app x + TypeScript 司机移动端</text>
+    </view>
+    <view class="server-row" @click="editServer">
+      <text class="server-link">服务器地址：{{ baseUrl }}</text>
+      <text class="server-sub">点击修改（模拟器/真机连不上后台时，填电脑局域网 IP）</text>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { onMounted, ref } from 'vue'
+import { getToken } from '../../utils/auth.uts'
+import { login } from '../../utils/request.uts'
+import { getBaseUrl, resetBaseUrl, setBaseUrl } from '../../utils/config.uts'
+
+const username = ref<string>('13800001001')
+const password = ref<string>('123456')
+const baseUrl = ref<string>(getBaseUrl())
+
+/** 点击服务器地址：弹出可输入弹窗，留空保存即恢复默认地址 */
+function editServer() {
+  uni.showModal({
+    title: '后端服务器地址',
+    editable: true,
+    content: baseUrl.value,
+    placeholderText: '如 192.168.1.100:3000，留空恢复默认',
+    confirmText: '保存',
+    cancelText: '取消',
+    success: (res: ShowModalSuccess) => {
+      if (res.confirm) {
+        const raw = res.content != null ? res.content : ''
+        const saved = raw.trim() == '' ? resetBaseUrl() : setBaseUrl(raw)
+        baseUrl.value = saved
+        uni.showToast({ title: '当前接口：' + saved, icon: 'none' })
+      }
+    }
+  } as ShowModalOptions)
+}
+const loading = ref<boolean>(false)
+
+onMounted(() => {
+  // 已登录则直接进入任务列表
+  if (getToken() != '') {
+    uni.reLaunch({ url: '/pages/tasks/tasks' })
+  }
+})
+
+async function doLogin() {
+  if (loading.value) return
+  if (username.value.trim() == '' || password.value == '') {
+    uni.showToast({ title: '请输入账号和密码', icon: 'none' })
+    return
+  }
+  loading.value = true
+  try {
+    const res = await login(username.value.trim(), password.value)
+    uni.showToast({ title: '欢迎，' + res.user.name, icon: 'none' })
+    uni.reLaunch({ url: '/pages/tasks/tasks' })
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<style>
+.page {
+  flex: 1;
+  height: 100%;
+  background-color: #0b1f4b;
+  background-image: linear-gradient(to bottom right, #0b1f4b, #2563eb);
+  padding: 0 24px;
+  flex-direction: column;
+}
+.status-bar {
+  height: 44px;
+}
+.hero {
+  margin-top: 56px;
+  align-items: center;
+}
+.logo {
+  width: 76px;
+  height: 76px;
+  border-radius: 24px;
+  background-color: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.logo-text {
+  font-size: 38px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.hero-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 1px;
+}
+.hero-sub {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #bfdbfe;
+}
+.card {
+  margin-top: 36px;
+  background-color: #ffffff;
+  border-radius: 22px;
+  padding: 22px 18px 18px 18px;
+  flex-direction: column;
+}
+.label {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 6px;
+  margin-left: 2px;
+}
+.field {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  padding: 0 14px;
+  font-size: 15px;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+.btn-primary {
+  margin-top: 8px;
+  height: 48px;
+  border-radius: 14px;
+  background-color: #2563eb;
+  background-image: linear-gradient(to bottom right, #2563eb, #1d4ed8);
+  align-items: center;
+  justify-content: center;
+}
+.btn-text {
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+}
+.tip {
+  margin-top: 14px;
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+}
+.footer {
+  margin-top: auto;
+  padding-bottom: 26px;
+  align-items: center;
+}
+.footer-text {
+  font-size: 11px;
+  color: #93c5fd;
+}
+.server-row {
+  margin-top: 14px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.12);
+  align-items: center;
+}
+.server-link {
+  font-size: 12px;
+  color: #ffffff;
+  font-weight: 600;
+}
+.server-sub {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #bfdbfe;
+  text-align: center;
+}
+</style>

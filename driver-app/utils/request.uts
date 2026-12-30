@@ -1,0 +1,153 @@
+import type { AgentReply, LoginResult, MyTaskResult, ReportResult, TaskDetail, UserInfo } from '../types/index.uts'
+import { clearAuth, getToken, saveAuth } from './auth.uts'
+import { getBaseUrl } from './config.uts'
+
+/**
+ * 网络请求封装：统一拼接后端地址、携带 JWT、解包 { code, message, data }。
+ *
+ * 后端地址由 utils/config.uts 管理：
+ *  - 默认：H5 为 http://localhost:3000/api；App（模拟器/真机）为 http://10.44.24.240:3000/api
+ *  - 运行时修改：登录页点击“服务器地址”，填电脑局域网 IP（手机与电脑连同一 Wi-Fi），
+ *    留空保存恢复默认；无需改代码重新编译。
+ */
+
+type ApiResult = {
+  code: number
+  message: string
+  data: any
+}
+
+function request(method: RequestMethod, url: string, data: any | null): Promise<any> {
+  return new Promise<any>((resolve, reject) => {
+    const header: UTSJSONObject = { 'Content-Type': 'application/json' }
+    const token = getToken()
+    if (token != '') {
+      header['Authorization'] = 'Bearer ' + token
+    }
+    const options: RequestOptions<ApiResult> = {
+      url: getBaseUrl() + url,
+      method: method,
+      data: data,
+      header: header,
+      timeout: 20000,
+      success: (res: RequestSuccess<ApiResult>) => {
+        const body = res.data
+        if (body == null) {
+          reject(new Error('服务器返回数据异常'))
+          return
+        }
+        if (body.code == 0) {
+          resolve(body.data)
+          return
+        }
+        // 登录失效：清除凭证并回到登录页（登录接口本身的 401 是账号/密码错误，正常抛出提示）
+        if (body.code == 401 && !url.startsWith('/auth/login')) {
+          clearAuth()
+          uni.reLaunch({ url: '/pages/login/login' })
+        }
+        reject(new Error(body.message))
+      },
+      fail: (err: RequestFail) => {
+        reject(new Error('网络请求失败：' + err.errMsg))
+      }
+    }
+    uni.request<ApiResult>(options)
+  })
+}
+
+export function get(url: string): Promise<any> {
+  return request('GET', url, null)
+}
+
+export function post(url: string, data: any): Promise<any> {
+  return request('POST', url, data)
+}
+
+/* ------------------------------ 业务接口 ------------------------------ */
+
+/** 司机登录（手机号 / 工号 + 密码） */
+export function login(username: string, password: string): Promise<LoginResult> {
+  return post('/auth/login', { username: username, password: password, role: 'driver' }).then((data: any): LoginResult => {
+    const res = JSON.parseObject<LoginResult>(JSON.stringify(data))
+    if (res == null) throw new Error('登录响应解析失败')
+    saveAuth(res!.token, res!.user)
+    return res!
+  })
+}
+
+/** 获取当前登录司机信息 */
+export function fetchMe(): Promise<UserInfo> {
+  return get('/auth/me').then((data: any): UserInfo => {
+    const res = JSON.parseObject<UserInfo>(JSON.stringify(data))
+    if (res == null) throw new Error('用户信息解析失败')
+    return res!
+  })
+}
+
+/** 我的接送任务列表（含顶部统计） */
+export function fetchMyTasks(): Promise<MyTaskResult> {
+  return get('/driver/tasks?pageSize=50').then((data: any): MyTaskResult => {
+    const res = JSON.parseObject<MyTaskResult>(JSON.stringify(data))
+    if (res == null) throw new Error('任务列表解析失败')
+    return res!
+  })
+}
+
+/** 任务详情（路线坐标、历史轨迹、告警） */
+export function fetchTaskDetail(id: number): Promise<TaskDetail> {
+  return get('/driver/tasks/' + id).then((data: any): TaskDetail => {
+    const res = JSON.parseObject<TaskDetail>(JSON.stringify(data))
+    if (res == null) throw new Error('任务详情解析失败')
+    return res!
+  })
+}
+
+/** 扫描校车二维码后进行任务认定 */
+export function verifyByQr(qrContent: string): Promise<TaskDetail> {
+  return post('/driver/tasks/verify', { qrContent: qrContent }).then((data: any): TaskDetail => {
+    const res = JSON.parseObject<TaskDetail>(JSON.stringify(data))
+    if (res == null) throw new Error('任务数据解析失败')
+    return res!
+  })
+}
+
+/** 开始执行任务 */
+export function startTask(id: number): Promise<TaskDetail> {
+  return post('/driver/tasks/' + id + '/start', {}).then((data: any): TaskDetail => {
+    const res = JSON.parseObject<TaskDetail>(JSON.stringify(data))
+    if (res == null) throw new Error('任务数据解析失败')
+    return res!
+  })
+}
+
+/** 上报轨迹点（支持批量） */
+export function reportPoints(id: number, points: any[]): Promise<ReportResult> {
+  return post('/driver/tasks/' + id + '/points', { points: points }).then((data: any): ReportResult => {
+    const res = JSON.parseObject<ReportResult>(JSON.stringify(data))
+    if (res == null) throw new Error('轨迹上报响应解析失败')
+    return res!
+  })
+}
+
+/** 提交手写签名并结束任务 */
+export function finishTask(id: number, signature: string): Promise<TaskDetail> {
+  return post('/driver/tasks/' + id + '/finish', { signature: signature }).then((data: any): TaskDetail => {
+    const res = JSON.parseObject<TaskDetail>(JSON.stringify(data))
+    if (res == null) throw new Error('任务数据解析失败')
+    return res!
+  })
+}
+
+/** AI 智能查询（后端的 Agent 会调用数据库工具，且只能查询本人任务） */
+export function askAgent(question: string): Promise<AgentReply> {
+  return post('/agent/chat', { question: question }).then((data: any): AgentReply => {
+    const res = JSON.parseObject<AgentReply>(JSON.stringify(data))
+    if (res == null) throw new Error('智能问答响应解析失败')
+    return res!
+  })
+}
+
+export function logout() {
+  clearAuth()
+  uni.reLaunch({ url: '/pages/login/login' })
+}

@@ -1,0 +1,31 @@
+import type { UserInfo } from '../types/index.uts'
+
+/** 登录凭证与用户信息的本地持久化（uni-app x 存储 API） */
+
+const TOKEN_KEY = 'driver_token'
+const USER_KEY = 'driver_user'
+
+export function getToken(): string {
+  const t = uni.getStorageSync(TOKEN_KEY)
+  return typeof t === 'string' ? t : ''
+}
+
+export function getUser(): UserInfo | null {
+  const raw = uni.getStorageSync(USER_KEY)
+  if (typeof raw !== 'string' || raw == '') return null
+  try {
+    return JSON.parseObject<UserInfo>(raw as string)
+  } catch (e) {
+    return null
+  }
+}
+
+export function saveAuth(token: string, user: UserInfo) {
+  uni.setStorageSync(TOKEN_KEY, token)
+  uni.setStorageSync(USER_KEY, JSON.stringify(user))
+}
+
+export function clearAuth() {
+  uni.removeStorageSync(TOKEN_KEY)
+  uni.removeStorageSync(USER_KEY)
+}

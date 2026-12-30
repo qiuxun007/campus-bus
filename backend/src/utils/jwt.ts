@@ -1,0 +1,17 @@
+import jwt from 'jsonwebtoken';
+import { config } from '../config';
+import { JwtPayload, Role } from '../types';
+
+export function signToken(payload: JwtPayload): string {
+  return jwt.sign(payload, config.jwtSecret, {
+    expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'],
+  });
+}
+
+export function verifyToken(token: string): JwtPayload {
+  return jwt.verify(token, config.jwtSecret) as JwtPayload;
+}
+
+export function uid(role: Role): string {
+  return `${role}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
