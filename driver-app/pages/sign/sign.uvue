@@ -21,35 +21,25 @@
         <text class="task-hint">请确认行程无异常后手写签名，签名将作为完成任务的凭证</text>
       </view>
 
-      <!-- 触摸与鼠标事件统一绑在签名区容器上：手指、模拟器鼠标、桌面鼠标都能书写 -->
-      <view
-        class="pad-wrap"
-        @touchstart.prevent="onTouchStart"
-        @touchmove.prevent="onTouchMove"
-        @touchend="onTouchEnd"
-        @touchcancel="onTouchEnd"
-        @mousedown.prevent="onMouseDown"
-        @mousemove.prevent="onMouseMove"
-        @mouseup="onMouseUp"
-        @mouseleave="onMouseUp"
-      >
+      <!-- 触摸事件绑在 canvas 组件上（uni-app x 官方写法），避免重复触发 -->
+      <view class="pad-wrap">
         <canvas
           id="signPad"
           class="pad"
-          @ready="onCanvasReady"
-          @touchstart.prevent="onTouchStart"
-          @touchmove.prevent="onTouchMove"
-          @touchend="onTouchEnd"
-          @touchcancel="onTouchEnd"
-          @mousedown.prevent="onMouseDown"
-          @mousemove.prevent="onMouseMove"
-          @mouseup="onMouseUp"
+          :disable-scroll="true"
+          @ready="setupCanvas"
+          @touchstart="onPadTouchStart"
+          @touchmove="onPadTouchMove"
+          @touchend="onPadTouchEnd"
+          @touchcancel="onPadTouchEnd"
+          @mousedown="onPadMouseDown"
+          @mousemove="onPadMouseMove"
+          @mouseup="onPadMouseUp"
         ></canvas>
-        <text v-if="!hasStroke" class="pad-placeholder">请在此处手写签名</text>
         <view class="pad-line"></view>
       </view>
 
-      <text class="tip">支持手指或鼠标书写；签名提交后将保存至任务记录，不可修改。</text>
+      <text class="tip">请在白色框内手写签名（支持手指或鼠标）；签名提交后将保存至任务记录，不可修改。</text>
 
       <view class="actions">
         <view class="btn btn-ghost" @click="clearPad">
@@ -64,11 +54,13 @@
 </template>
 
 <script setup lang="uts">
-import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { computed, getCurrentInstance, ref } from 'vue'
+import { onLoad, onReady } from '@dcloudio/uni-app'
 import type { TaskDetail } from '../../types/index.uts'
 import { fmtDate, fmtTime } from '../../utils/geo.uts'
 import { fetchTaskDetail, finishTask } from '../../utils/request.uts'
+
+const pageInstance = getCurrentInstance()
 
 const taskId = ref<number>(0)
 const isView = ref<boolean>(false)
@@ -94,13 +86,16 @@ const signTimeText = computed((): string => {
   return '签署时间：' + fmtDate(t) + ' ' + fmtTime(t)
 })
 
+const PAD_ID: string = 'signPad'
 const INK: string = '#1e3a8a'
-let padEl: UniCanvasElement | null = null
+let canvasEl: UniCanvasElement | null = null
+let canvasApi: CanvasContext | null = null
 let ctx: CanvasRenderingContext2D | null = null
+let padReady: boolean = false
 let offsetLeft: number = 0
 let offsetTop: number = 0
-let padWidth: number = 320
-let padHeight: number = 220
+let canvasW: number = 0
+let canvasH: number = 0
 let drawing: boolean = false
 let lastX: number = 0
 let lastY: number = 0
@@ -108,71 +103,74 @@ let lastMidX: number = 0
 let lastMidY: number = 0
 let lastTouchAt: number = 0
 
-/** 初始化画布上下文与画笔（在拿到画布实际尺寸后调用） */
-function prepareCanvas(el: UniCanvasElement) {
-  // #ifdef WEB
-  const dpr: number = uni.getDeviceInfo().devicePixelRatio ?? 1
-  el.width = Math.round(padWidth * dpr)
-  el.height = Math.round(padHeight * dpr)
-  // #endif
-  const c = el.getContext('2d')
-  if (c == null) return
-  ctx = c
-  // App 端 canvas 宽高只读，实际像素由样式决定：按实际像素/逻辑尺寸的比例缩放坐标系，
-  // 保证无论画布缓冲区是逻辑像素还是物理像素，笔迹都能完整映射到可见区域。
-  let sx: number = 1
-  let sy: number = 1
-  const bw: number = el.width
-  const bh: number = el.height
-  if (bw > 0 && padWidth > 0) {
-    const rx: number = bw / padWidth
-    if (rx >= 0.2 && rx <= 8) sx = rx
-  }
-  if (bh > 0 && padHeight > 0) {
-    const ry: number = bh / padHeight
-    if (ry >= 0.2 && ry <= 8) sy = ry
-  }
-  c.scale(sx, sy)
-  c.lineWidth = 6
-  c.lineCap = 'round'
-  c.lineJoin = 'round'
-  c.strokeStyle = INK
-  c.fillStyle = INK
-}
-
-/** 获取画布位置与尺寸并初始化 */
-function initCanvas() {
-  const el = uni.getElementById('signPad') as UniCanvasElement | null
-  if (el == null) return
-  padEl = el
+/** 测量签名区位置：触摸事件坐标是视口坐标，需减去画布左上角偏移 */
+function measurePad() {
   const query = uni.createSelectorQuery()
   query.select('#signPad').boundingClientRect((rect: any) => {
     const info = rect as NodeInfo | null
-    if (info != null) {
-      if (info.left != null) offsetLeft = info.left!
-      if (info.top != null) offsetTop = info.top!
-      if (info.width != null && info.width! > 0) padWidth = info.width!
-      if (info.height != null && info.height! > 0) padHeight = info.height!
-    }
-    prepareCanvas(el)
+    if (info == null) return
+    if (info.left != null) offsetLeft = info.left!
+    if (info.top != null) offsetTop = info.top!
   })
   query.exec()
 }
 
-function onCanvasReady() {
-  initCanvas()
+/**
+ * 获取画布上下文并初始化画笔。
+ * 使用 uni-app x 官方推荐的 createCanvasContextAsync（App 端 @ready / getElementById 并不可靠），
+ * 并按官方高清屏方案设置缓冲区尺寸：canvas.width = offsetWidth * pixelRatio，再 scale(pixelRatio)。
+ */
+function setupCanvas() {
+  if (padReady) return
+  const inst = pageInstance
+  if (inst == null) return
+  const options: CreateCanvasContextAsyncOptions = {
+    id: PAD_ID,
+    component: inst.proxy!,
+    success: (context: CanvasContext) => {
+      canvasApi = context
+      const c = context.getContext('2d')
+      if (c == null) return
+      ctx = c
+      const cv = c.canvas
+      canvasEl = cv
+      const dpr: number = uni.getWindowInfo().pixelRatio
+      let w: number = cv.offsetWidth
+      let h: number = cv.offsetHeight
+      if (w <= 0) w = 320
+      if (h <= 0) h = 220
+      cv.width = Math.round(w * dpr)
+      cv.height = Math.round(h * dpr)
+      canvasW = cv.width
+      canvasH = cv.height
+      c.scale(dpr, dpr)
+      c.lineWidth = 6
+      c.lineCap = 'round'
+      c.lineJoin = 'round'
+      c.strokeStyle = INK
+      c.fillStyle = INK
+      padReady = true
+      measurePad()
+    }
+  }
+  uni.createCanvasContextAsync(options)
 }
+
+onReady(() => {
+  setupCanvas()
+  measurePad()
+})
 
 /** 起笔：落点画一个圆点，然后开始路径 */
 function beginStroke(x: number, y: number) {
+  const c = ctx
+  if (c == null) return
   drawing = true
   hasStroke.value = true
   lastX = x
   lastY = y
   lastMidX = x
   lastMidY = y
-  const c = ctx
-  if (c == null) return
   c.beginPath()
   c.arc(x, y, 2.8, 0, Math.PI * 2)
   c.fill()
@@ -207,42 +205,42 @@ function endStroke() {
   drawing = false
 }
 
-function onTouchStart(e: TouchEvent) {
+function onPadTouchStart(e: TouchEvent) {
   lastTouchAt = Date.now()
   if (e.touches.length == 0) return
   const t = e.touches[0]
   beginStroke(t.clientX - offsetLeft, t.clientY - offsetTop)
 }
 
-function onTouchMove(e: TouchEvent) {
+function onPadTouchMove(e: TouchEvent) {
   if (e.touches.length == 0) return
   const t = e.touches[0]
   moveStroke(t.clientX - offsetLeft, t.clientY - offsetTop)
 }
 
-function onTouchEnd() {
+function onPadTouchEnd() {
   endStroke()
 }
 
-function onMouseDown(e: MouseEvent) {
+function onPadMouseDown(e: MouseEvent) {
   // 触屏设备会同时派发鼠标事件，忽略触摸后 1 秒内的鼠标事件避免重复落笔
   if (Date.now() - lastTouchAt < 1000) return
   beginStroke(e.clientX - offsetLeft, e.clientY - offsetTop)
 }
 
-function onMouseMove(e: MouseEvent) {
+function onPadMouseMove(e: MouseEvent) {
   if (Date.now() - lastTouchAt < 1000) return
   moveStroke(e.clientX - offsetLeft, e.clientY - offsetTop)
 }
 
-function onMouseUp() {
+function onPadMouseUp() {
   endStroke()
 }
 
 function clearPad() {
   const c = ctx
   if (c == null) return
-  c.clearRect(0, 0, 8192, 8192)
+  c.clearRect(0, 0, canvasW > 0 ? canvasW : 8192, canvasH > 0 ? canvasH : 8192)
   hasStroke.value = false
   drawing = false
 }
@@ -260,7 +258,7 @@ async function loadDetail() {
 
 async function submit() {
   if (submitting.value) return
-  const el = padEl
+  const el = canvasEl
   if (!hasStroke.value || el == null) {
     uni.showToast({ title: '请先手写签名', icon: 'none' })
     return
@@ -268,7 +266,10 @@ async function submit() {
   submitting.value = true
   try {
     // 导出画布为 PNG 的 Base64 DataURL（后端要求 data:image/ 前缀）
-    const dataUrl: string = el.toDataURL()
+    let dataUrl: string = el.toDataURL()
+    if ((dataUrl == '' || dataUrl == 'data:,') && canvasApi != null) {
+      dataUrl = canvasApi!.toDataURL()
+    }
     if (dataUrl == '' || dataUrl == 'data:,') {
       uni.showToast({ title: '签名图片生成失败，请重写', icon: 'none' })
       submitting.value = false
@@ -340,11 +341,6 @@ onLoad((options) => {
 .pad {
   width: 100%;
   height: 100%;
-}
-.pad-placeholder {
-  position: absolute;
-  font-size: 14px;
-  color: #cbd5e1;
 }
 .pad-line {
   position: absolute;
