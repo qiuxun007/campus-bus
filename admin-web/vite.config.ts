@@ -33,10 +33,16 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 1500,
-      // 规避 Windows 下 esbuild 处理 >1MB 分块时临时文件被安全软件占用导致
-      // “remove ... Access is denied” 的构建失败（不启用 esbuild 压缩与降级转译）
       target: 'esnext',
+      // Windows 下 esbuild 压缩 >1MB 文件会因临时文件被占用失败，故关闭压缩
       minify: false,
+      rollupOptions: {
+        output: {
+          // 管理端页面体量不大，打成单文件：避免按路由懒加载分块时，
+          // 弱网/内网穿透下分块请求失败导致点击登录后路由跳转静默中止
+          inlineDynamicImports: true,
+        },
+      },
     },
   };
 });

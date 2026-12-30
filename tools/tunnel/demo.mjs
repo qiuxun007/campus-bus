@@ -223,15 +223,22 @@ async function main() {
   const { url, child } = await openTunnel();
   children.push(child);
 
+  // 推荐入口：GitHub Pages 托管静态页面（CDN 快），接口走本机内网穿透（?api= 自动写入页面）
+  // 内网穿透速度有限，直接用它加载几 MB 的页面资源容易超时，因此静态资源走 Pages
+  const pagesBase = 'https://qiuxun007.github.io/campus-bus/';
+  const apiBase = `${url}/api`;
+  const pagesLink = `${pagesBase}?api=${encodeURIComponent(apiBase)}#/login`;
+
   console.log('\n==============================================================');
   console.log('  演示链接已生成（发给老师/同学即可打开）：');
-  console.log(`  后台管理端：${url}/admin/`);
-  console.log(`  司机端预览：${url}/driver-preview/`);
+  console.log(`  ★ 推荐（GitHub Pages 页面 + 本机接口）：\n    ${pagesLink}`);
+  console.log(`  备用（全部走本机隧道，较慢）：\n    ${url}/admin/`);
+  console.log(`  司机端 H5 预览（全部走本机隧道）：${url}/driver-preview/`);
   console.log('  管理员账号：admin / admin123');
   console.log('  司机账号：  13800001001 / 123456');
   console.log('--------------------------------------------------------------');
   console.log('  · 演示期间不要关闭本窗口，电脑休眠或断网后链接会失效');
-  console.log('  · 重新启动会生成新的随机链接');
+  console.log('  · 重新启动会生成新的随机链接，请用新打印的推荐链接');
   console.log('==============================================================\n');
 
   child.on('exit', (code) => {

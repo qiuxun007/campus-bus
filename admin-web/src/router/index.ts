@@ -26,6 +26,20 @@ const router = createRouter({
   routes,
 });
 
+// 懒加载分块或网络异常时给出明确提示并自动重试一次，避免点击后“无反应”
+let chunkRetried = false;
+router.onError((error: any, to) => {
+  const msg = String(error?.message || error || '');
+  const isChunkError = /dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg);
+  if (isChunkError && !chunkRetried) {
+    chunkRetried = true;
+    window.location.href = window.location.href.split('#')[0] + '#' + (to?.fullPath || '/dashboard');
+    window.location.reload();
+    return;
+  }
+  console.error('[router error]', error);
+});
+
 router.beforeEach((to) => {
   const auth = useAuthStore();
   document.title = `${to.meta.title || ''} · 校车通`;
