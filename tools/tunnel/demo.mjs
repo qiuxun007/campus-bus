@@ -8,7 +8,8 @@
  *   2. 初始化演示数据（数据库已有数据时自动跳过）
  *   3. 自动选择空闲端口启动后端
  *   4. 优先通过 Serveo（备用 localhost.run）建立免费隧道，并打印老师可直接打开的 https 链接
- * 注意：关闭窗口或电脑休眠后链接失效；重开脚本会生成新的随机链接。
+ *   5. 隧道中途断开时自动重连并打印新的推荐链接（无需手动重启脚本）
+ * 注意：关闭窗口或电脑休眠后链接失效；重开或重连会生成新的随机链接。
  */
 import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
@@ -220,9 +221,13 @@ async function main() {
     process.exit(1);
   }
 
-  const { url, child } = await openTunnel();
-  children.push(child);
+  await connectLoop();
+}
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 打印本次隧道生成的访问链接 */
+function printLinks(url) {
   // 推荐入口：GitHub Pages 托管静态页面（CDN 快），接口走本机内网穿透（?api= 自动写入页面）
   // 内网穿透速度有限，直接用它加载几 MB 的页面资源容易超时，因此静态资源走 Pages
   const pagesBase = 'https://qiuxun007.github.io/campus-bus/';
@@ -238,14 +243,32 @@ async function main() {
   console.log('  司机账号：  13800001001 / 123456');
   console.log('--------------------------------------------------------------');
   console.log('  · 演示期间不要关闭本窗口，电脑休眠或断网后链接会失效');
-  console.log('  · 重新启动会生成新的随机链接，请用新打印的推荐链接');
+  console.log('  · 隧道断开后本脚本会自动重连并打印新链接，请以最新一次为准');
   console.log('==============================================================\n');
+}
 
-  child.on('exit', (code) => {
-    console.error(`\n[提示] 隧道已断开（code=${code}），重新运行本脚本可获取新链接`);
-    stopChildren();
-    process.exit(1);
-  });
+/** 保持隧道在线：免费隧道会周期性断开，断开后自动重连（每次地址都会变化） */
+async function connectLoop() {
+  for (;;) {
+    let tunnel;
+    try {
+      tunnel = await openTunnel();
+    } catch (err) {
+      console.warn(`[提示] ${err.message}，5 秒后重试...`);
+      await sleep(5000);
+      continue;
+    }
+    const { url, child } = tunnel;
+    children.push(child);
+    printLinks(url);
+
+    const code = await new Promise((resolve) => {
+      child.once('exit', (c) => resolve(c));
+      child.once('error', () => resolve(-1));
+    });
+    console.warn(`\n[提示] 隧道连接已断开（code=${code}），3 秒后自动重连并生成新链接...`);
+    await sleep(3000);
+  }
 }
 
 main().catch((err) => {
