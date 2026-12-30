@@ -24,6 +24,12 @@ export function createApp() {
   app.use('/api/agent', agentRoutes);
   app.use('/api', statsRoutes); // /api/stats/overview /api/alarms /api/agent/logs
 
+  // 后台管理端构建产物：课堂演示时由后端同源托管（构建时 base 需为 /admin/），
+  // 这样只需一个内网穿透地址即可同时访问管理端、司机端预览页与 /api 接口
+  const adminDist = path.resolve(__dirname, '..', '..', 'admin-web', 'dist');
+  app.use('/admin', express.static(adminDist));
+  app.get('/', (_req, res) => res.redirect('/admin/'));
+
   // 司机端 H5 同构预览页（用于课堂演示与截图，正式端为 uni-app x）
   const previewDir = path.resolve(__dirname, '..', '..', 'tools', 'driver-preview');
   app.use('/driver-preview', express.static(previewDir));

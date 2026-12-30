@@ -102,3 +102,19 @@
        VITE_API_BASE = https://campus-bus-backend.onrender.com/api
      再到 Actions 重新运行“构建并部署到 GitHub Pages”工作流即可连上线上后端。
   5. Render 后端同时托管司机端 H5 预览页：<Render 服务地址>/driver-preview/。
+
+八、零成本课堂演示（本机后端 + 免费内网穿透）
+  1. 在仓库根目录双击「启动演示.bat」，或执行：
+       node tools/tunnel/demo.mjs
+     脚本会自动完成：构建管理端（base=/admin/）与后端 -> 数据库为空时写入演示数据
+     -> 自动选择空闲端口（默认从 3000 起）启动后端 -> 用系统自带 ssh 建立免费隧道。
+  2. 等待终端打印“演示链接已生成”，把下面的地址发给老师/同学即可：
+       后台管理端：https://<随机地址>/admin/      （admin / admin123）
+       司机端预览：https://<随机地址>/driver-preview/（13800001001 / 123456）
+     管理端与接口同源，无需再配置 VITE_API_BASE，也不需要 GitHub Pages 或云服务器。
+  3. 隧道使用 Serveo（失败时自动切换 localhost.run），均无需注册、无需信用卡；
+     免费隧道地址每次重启都会变化，演示期间保持窗口开启、电脑不要休眠。
+  4. 如首次打开出现 Serveo 的提示页，点击继续即可；若学校网络打不开 .serveo.net，
+     可改用国内 cpolar（需注册安装客户端）执行：cpolar http 3000，然后用它给的地址访问 /admin/。
+  5. 只想临时不用穿透、本机演示时：执行 cd backend && npm run build && npm run start:cloud，
+     浏览器访问 http://localhost:3000/admin/（或 /driver-preview/）。
