@@ -4,10 +4,14 @@
   "private": true,
   "description": "校车接送任务管理系统 - 后端服务（Node.js + TypeScript + SQLite）",
   "main": "dist/index.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "start:cloud": "node dist/scripts/ensureSeed.js && node dist/index.js",
     "seed": "tsx src/db/seed.ts",
     "simulate": "tsx src/scripts/simulate.ts"
   },

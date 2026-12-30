@@ -1,0 +1,39 @@
+# Render Blueprint：用一份配置部署校车系统后端（Express + node:sqlite）
+# 使用方式：Render 控制台 → New → Blueprint → 选择 GitHub 仓库 qiuxun007/campus-bus → Apply
+services:
+  - type: web
+    name: campus-bus-backend
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: backend
+    # 构建需要 typescript 等 devDependencies，显式安装避免被裁剪
+    buildCommand: npm ci --include=dev && npm run build
+    # 启动前检查数据库：为空则写入演示数据，已有数据则跳过
+    startCommand: npm run start:cloud
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.4
+      - key: DB_FILE
+        value: ./data/campus-bus.db
+      # 首次部署自动生成随机 JWT 密钥
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: LLM_BASE_URL
+        value: https://api.deepseek.com
+      - key: LLM_MODEL
+        value: deepseek-chat
+      # 留空则 Agent 使用本地规则问答；填写 DeepSeek API Key 后启用大模型
+      - key: LLM_API_KEY
+        sync: false
+    # 免费实例使用临时磁盘：重新部署或重启后 SQLite 数据会重置，
+    # 下次启动时 ensureSeed 会自动重新写入演示数据。
+    # 如需长期保留任务、签名等数据：把 plan 改为 starter 并取消下面注释：
+    # disk:
+    #   name: campus-bus-data
+    #   mountPath: /opt/render/project/src/backend/data
+    #   sizeGB: 1
