@@ -84,24 +84,12 @@
   9. 真机连接时：手机与电脑在同一 Wi-Fi，Windows 防火墙放行 3000 端口入站；或使用 adb reverse。
   10. 调试阶段标准基座允许 HTTP 明文；正式安装包建议后端上 HTTPS。
   11. 演示账号：13800001001~1004，密码见“三、演示账号”；13800001005 为请假状态不可登录。
-七、云端部署（GitHub Pages + Render）
-  1. 后台管理端与司机端 H5 预览页由 GitHub Actions 发布到 GitHub Pages：
-       https://qiuxun007.github.io/campus-bus/
-     工作流为 .github/workflows/deploy-pages.yml，推送到 main 自动构建部署。
-  2. 后端部署到 Render（配置见仓库根目录 render.yaml）：
-       Render 控制台 -> New -> Blueprint -> 选择 GitHub 仓库 qiuxun007/campus-bus -> Apply。
-     平台按 render.yaml 创建 campus-bus-backend 服务（新加坡区，rootDir=backend）：
-       构建命令：npm ci --include=dev && npm run build
-       启动命令：npm run start:cloud（数据库为空时自动写入演示数据，已有数据则跳过）
-       健康检查：/api/health
-  3. 环境变量：JWT_SECRET 由 Render 自动生成；LLM_API_KEY 可选（留空则 Agent 走本地规则问答）；
-     免费实例使用临时磁盘，重启或重新部署后 SQLite 数据会重置并自动重新写入演示数据；
-     如需保留数据，把 render.yaml 的 plan 改为 starter 并启用 disk（见文件内注释）。
-  4. 拿到 Render 服务地址后（如 https://campus-bus-backend.onrender.com），到 GitHub 仓库
-     Settings -> Secrets and variables -> Actions -> Variables 新建：
-       VITE_API_BASE = https://campus-bus-backend.onrender.com/api
-     再到 Actions 重新运行“构建并部署到 GitHub Pages”工作流即可连上线上后端。
-  5. Render 后端同时托管司机端 H5 预览页：<Render 服务地址>/driver-preview/。
+七、GitHub Pages 展示页
+  后台管理端与司机端 H5 预览页已由 GitHub Actions 发布到 GitHub Pages：
+    https://qiuxun007.github.io/campus-bus/
+  工作流为 .github/workflows/deploy-pages.yml，推送到 main 自动构建部署。
+  说明：GitHub Pages 只能托管静态页面，登录、任务等接口需要后端在线；
+  课堂演示请使用第八节的「启动演示.bat」（本机后端 + 免费内网穿透）。
 
 八、零成本课堂演示（本机后端 + 免费内网穿透）
   1. 在仓库根目录双击「启动演示.bat」，或执行：
