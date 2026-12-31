@@ -10,6 +10,7 @@
         <view class="scan-line"></view>
       </view>
       <text class="hint">将校车车身上的二维码放入框内，即可认定对应的接送任务</text>
+      <text class="hint-sub">真机直接对准车身二维码；模拟器无画面时，点扫码页右下角相册图标选二维码图片，或在下方粘贴二维码内容</text>
       <view class="btn-primary" @click="startScan">
         <text class="btn-text">{{ scanning ? '识别中…' : '扫描校车二维码' }}</text>
       </view>
@@ -215,11 +216,19 @@ function backToTasks() {
 }
 .hint {
   margin-top: 24px;
-  margin-bottom: 26px;
+  margin-bottom: 10px;
   font-size: 13px;
   color: #94a3b8;
   text-align: center;
   line-height: 22px;
+}
+.hint-sub {
+  margin-bottom: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  line-height: 18px;
 }
 .btn-primary {
   width: 230px;
